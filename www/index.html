@@ -6691,40 +6691,40 @@
             </div>
 
             <div style="margin-bottom: 16px;">
-                <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary, #93c5fd); margin-bottom: 10px;" data-i18n="settings_sync">خيارات المزامنة والخلفية</div>
+                <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary, #93c5fd); margin-bottom: 10px;" data-i18n="settings_sync">Sync &amp; Background Options</div>
 
                 <label style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; cursor: pointer;">
-                    <span style="font-size: 13px; color: #e2e8f0;" data-i18n="settings_auto_dl">تنزيل الملفات الجديدة تلقائياً</span>
+                    <span style="font-size: 13px; color: #e2e8f0;" data-i18n="settings_auto_dl">Auto-download new files</span>
                     <input type="checkbox" id="set-auto-dl" style="width: 18px; height: 18px;">
                 </label>
 
                 <label style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; cursor: pointer;">
-                    <span style="font-size: 13px; color: #e2e8f0;" data-i18n="settings_wifi_only">التنزيل عبر Wi-Fi فقط</span>
+                    <span style="font-size: 13px; color: #e2e8f0;" data-i18n="settings_wifi_only">Download over Wi-Fi only</span>
                     <input type="checkbox" id="set-wifi-only" checked style="width: 18px; height: 18px;">
                 </label>
             </div>
 
             <div style="margin-bottom: 20px;">
-                <div style="font-size: 13px; font-weight: 700; color: #93c5fd; margin-bottom: 10px;" data-i18n="settings_types">أنواع الملفات المسموح بتنزيلها تلقائياً</div>
+                <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary, #93c5fd); margin-bottom: 10px;" data-i18n="settings_types">File types to cache automatically</div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; cursor: pointer; background: #111a2e; border: 1px solid rgba(148,163,184,0.14); padding: 10px; border-radius: 10px;">
-                        <input type="checkbox" id="set-dl-pdf" checked> <span data-i18n="settings_pdf">كتب و PDFs</span>
+                        <input type="checkbox" id="set-dl-pdf" checked> <span data-i18n="settings_pdf">Books &amp; PDFs</span>
                     </label>
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; cursor: pointer; background: #111a2e; border: 1px solid rgba(148,163,184,0.14); padding: 10px; border-radius: 10px;">
-                        <input type="checkbox" id="set-dl-image" checked> <span data-i18n="settings_img">صور وشيتات</span>
+                        <input type="checkbox" id="set-dl-image" checked> <span data-i18n="settings_img">Images &amp; Sheets</span>
                     </label>
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; cursor: pointer; background: #111a2e; border: 1px solid rgba(148,163,184,0.14); padding: 10px; border-radius: 10px;">
-                        <input type="checkbox" id="set-dl-audio" checked> <span data-i18n="settings_audio">تسجيلات صوتية</span>
+                        <input type="checkbox" id="set-dl-audio" checked> <span data-i18n="settings_audio">Audio Recordings</span>
                     </label>
                     <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; cursor: pointer; background: #111a2e; border: 1px solid rgba(148,163,184,0.14); padding: 10px; border-radius: 10px;">
-                        <input type="checkbox" id="set-dl-video"> <span data-i18n="settings_video">فيديوهات</span>
+                        <input type="checkbox" id="set-dl-video"> <span data-i18n="settings_video">Videos</span>
                     </label>
                 </div>
             </div>
 
             <button class="btn-save" onclick="window.applySettingsFromUI()" style="margin: 0; padding: 12px; border-radius: 12px; font-weight: 800;" data-i18n="settings_save">
-                حفظ التغييرات
+                Save Changes
             </button>
             <button id="settings-signout-btn" onclick="window.closeOrvixSettings(); window.orvixLogout();" style="display:none; width:100%; margin-top:10px; padding:11px; border-radius:12px; font-weight:700; font-size:13px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.32); color:#fca5a5; cursor:pointer;" data-i18n="menu_signout">
                 Sign Out
@@ -6814,28 +6814,28 @@
                         <div id="orvix-user-email-label" style="font-size:11.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
                     </div>
                 </div>
-                <div class="menu-item" onclick="window.openScopeSelector(true)"><span data-i18n="menu_scope">النطاق الدراسي</span></div>
-                <div class="menu-item" onclick="window.openAttendanceModal()"><span data-i18n="menu_attendance">الحضور والغياب</span></div>
+                <div class="menu-item" onclick="window.openScopeSelector(true)"><span data-i18n="menu_scope">Academic Scope</span></div>
+                <div class="menu-item" onclick="window.openAttendanceModal()"><span data-i18n="menu_attendance">Attendance</span></div>
                 <div class="menu-item" onclick="window.openFavoritesModal()"><span data-i18n="menu_favorites">Favorites</span></div>
                 <div class="menu-item" onclick="window.openGradeTracker()"><span data-i18n="menu_grades">Grade Tracker</span></div>
-                <div class="menu-item" onclick="window.enableNotifications()"><span data-i18n="menu_notifications">Notifications</span></div>
-                <div class="menu-item" onclick="window.openQuickLinksModal()"><span data-i18n="menu_quick_links">روابط سريعة</span></div>
-                <div class="menu-item" onclick="window.openSchedule()"><span data-i18n="menu_schedule">الجدول الدراسي</span></div>
-                <div class="menu-item" onclick="window.openFx991Calculator()"><span data-i18n="menu_calc">الآلة الحاسبة العلمية</span></div>
-                <div class="menu-item" onclick="window.openShoubraAI()"><span data-i18n="menu_ai">مساعد شبرا الذكي</span></div>
-                <div class="menu-item" onclick="window.testNotification()"><span data-i18n="menu_test_notif">اختبار الإشعارات</span></div>
-                <div class="menu-item" onclick="window.openTodoModal()"><span data-i18n="menu_todo">قائمة المهام</span></div>
-                <div class="menu-item" onclick="openVoiceNotes(); document.getElementById('menu-dropdown').classList.remove('active');"><span data-i18n="menu_voice">التسجيلات الصوتية</span></div>
-                <div class="menu-item" onclick="window.openPollModal()"><span data-i18n="menu_vote">التصويت</span></div>
-                <div class="menu-item" onclick="window.openWeeklyTasksModal()"><span data-i18n="menu_weekly">المهام الأسبوعية</span></div>
+                <div class="menu-item" onclick="window.enableNotifications()"><span data-i18n="menu_notifications">Notification Settings</span></div>
+                <div class="menu-item" onclick="window.openQuickLinksModal()"><span data-i18n="menu_quick_links">Quick Links</span></div>
+                <div class="menu-item" onclick="window.openSchedule()"><span data-i18n="menu_schedule">Scheduler</span></div>
+                <div class="menu-item" onclick="window.openFx991Calculator()"><span data-i18n="menu_calc">Scientific Calculator</span></div>
+                <div class="menu-item" onclick="window.openShoubraAI()"><span data-i18n="menu_ai">Shoubra AI</span></div>
+                <div class="menu-item" onclick="window.testNotification()"><span data-i18n="menu_test_notif">Test Notification</span></div>
+                <div class="menu-item" onclick="window.openTodoModal()"><span data-i18n="menu_todo">To-Do List</span></div>
+                <div class="menu-item" onclick="openVoiceNotes(); document.getElementById('menu-dropdown').classList.remove('active');"><span data-i18n="menu_voice">Voice Notes</span></div>
+                <div class="menu-item" onclick="window.openPollModal()"><span data-i18n="menu_vote">Vote</span></div>
+                <div class="menu-item" onclick="window.openWeeklyTasksModal()"><span data-i18n="menu_weekly">Weekly Tasks</span></div>
 
                 <div class="menu-divider"></div>
-                <div class="menu-item" onclick="window.openOrvixSettings()"><span>⚙️</span> <span data-i18n="menu_settings">الإعدادات</span></div>
+                <div class="menu-item" onclick="window.openOrvixSettings()"><span>⚙️</span> <span data-i18n="menu_settings">Settings</span></div>
                 <div class="menu-item admin-entry" id="menu-admin-panel-item" onclick="window.openAdminPanel()" style="display: none;">
-                    <span data-i18n="menu_admin">لوحة التحكم</span>
+                    <span data-i18n="menu_admin">Admin Panel</span>
                 </div>
                 <div class="menu-item" id="menu-signin-item" onclick="window.openOrvixAuthModal()" style="color:#93c5fd;">
-                    <span data-i18n="menu_signin">تسجيل الدخول / إنشاء حساب</span>
+                    <span data-i18n="menu_signin">Sign In / Register</span>
                 </div>
             </div>
         </header>
@@ -7232,18 +7232,6 @@
                         <label class="form-label">Default Scope Accent Color</label>
                         <input type="color" id="color-primary-input" value="#3b82f6">
                     </div>
-                    <div class="admin-section-title" style="color: #fbbf24;">Background Image (Owner Only)</div>
-                    <div class="form-group"><label class="form-label">Upload Background Image (Compressed)</label><input
-                            type="file" id="admin-bg-upload" accept="image/*"
-                            style="color: #aaa; font-size: 12px; background: rgba(0,0,0,0.2); padding: 5px;">
-                        <div style="font-size:11px; color:#94a3b8; margin-top:5px;">Images will be compressed to fit
-                            storage limits.</div><button class="btn-sm btn-del" id="admin-bg-remove"
-                            onclick="window.removeBotBg()"
-                            style="display:inline-block; width:auto; margin-top:8px;">Remove Background</button>
-                    </div>
-                    <div class="form-group"><label class="form-label">Or Paste Image URL (Link)</label><input
-                            type="text" id="admin-bg-url" class="form-input"
-                            placeholder="https://example.com/image.jpg"></div>
                 </div>
                 <div id="owner-typography-section" style="display: none;">
                     <div class="admin-section-title" style="color: #fbbf24;">Typography (Owner Only)</div>
@@ -8914,14 +8902,16 @@
         function applyTheme(isDarkMode) {
             const body = document.body;
             const toggleSwitch = document.getElementById('theme-switch');
+            const setChk = document.getElementById('set-dark-mode');
 
             if (isDarkMode) {
                 body.classList.remove('light-mode');
-                toggleSwitch.classList.add('active');
+                if (toggleSwitch) toggleSwitch.classList.add('active');
             } else {
                 body.classList.add('light-mode');
-                toggleSwitch.classList.remove('active');
+                if (toggleSwitch) toggleSwitch.classList.remove('active');
             }
+            if (setChk) setChk.checked = !!isDarkMode;
         }
 
         window.toggleDarkMode = function () {
@@ -8931,7 +8921,8 @@
             localStorage.setItem(DARK_MODE_KEY(), newState);
             applyTheme(newState);
 
-            document.getElementById('menu-dropdown').classList.remove('active');
+            const menuEl = document.getElementById('menu-dropdown');
+            if (menuEl) menuEl.classList.remove('active');
         };
 
         function initTheme() {
@@ -10579,9 +10570,11 @@ window.enableNotifications = async function () {
             }
         });
         window.removeBotIcon = function () { CONFIG.botImage = ""; applyConfig(CONFIG); document.getElementById('admin-icon-upload').value = ""; document.getElementById('admin-icon-remove').style.display = 'none'; };
-        document.getElementById('admin-bg-upload').addEventListener('change', function (e) { const file = e.target.files[0]; if (file) { showToast("Compressing image...", "info"); compressImage(file, 1200, 0.5, (base64String) => { if (base64String.length > 700000) { showToast("⚠️ Image too large", "error"); return; } CONFIG.bgImage = base64String; document.getElementById('admin-bg-url').value = ""; applyConfig(CONFIG); document.getElementById('admin-bg-remove').style.display = 'inline-block'; showToast("Background loaded!", "success"); }); } });
-        window.removeBotBg = function () { CONFIG.bgImage = ""; document.getElementById('admin-bg-url').value = ""; applyConfig(CONFIG); document.getElementById('admin-bg-upload').value = ""; document.getElementById('admin-bg-remove').style.display = 'none'; };
-        document.getElementById('admin-bg-url').addEventListener('input', function (e) { CONFIG.bgImage = e.target.value; applyConfig(CONFIG); });
+        const _bgUploadEl = document.getElementById('admin-bg-upload');
+        if (_bgUploadEl) _bgUploadEl.addEventListener('change', function (e) { const file = e.target.files[0]; if (file) { showToast("Compressing image...", "info"); compressImage(file, 1200, 0.5, (base64String) => { if (base64String.length > 700000) { showToast("⚠️ Image too large", "error"); return; } CONFIG.bgImage = base64String; const urlEl = document.getElementById('admin-bg-url'); if (urlEl) urlEl.value = ""; applyConfig(CONFIG); const rmEl = document.getElementById('admin-bg-remove'); if (rmEl) rmEl.style.display = 'inline-block'; showToast("Background loaded!", "success"); }); } });
+        window.removeBotBg = function () { CONFIG.bgImage = ""; const urlEl = document.getElementById('admin-bg-url'); if (urlEl) urlEl.value = ""; applyConfig(CONFIG); const upEl = document.getElementById('admin-bg-upload'); if (upEl) upEl.value = ""; const rmEl = document.getElementById('admin-bg-remove'); if (rmEl) rmEl.style.display = 'none'; };
+        const _bgUrlEl = document.getElementById('admin-bg-url');
+        if (_bgUrlEl) _bgUrlEl.addEventListener('input', function (e) { CONFIG.bgImage = e.target.value; applyConfig(CONFIG); });
         function getAdminCurrentContent() { if (adminNavStack.length === 0) return Object.keys(database); if (adminNavStack.length === 1) return database[adminNavStack[0]].doctors; const subject = adminNavStack[0]; const doctor = adminNavStack[1]; if (!database[subject][doctor].root) database[subject][doctor].root = migrateDoctorData(database[subject][doctor]); let currentList = database[subject][doctor].root; for (let i = 2; i < adminNavStack.length; i++) { const folderName = adminNavStack[i]; const folder = currentList.find(f => f.name === folderName && f.type === 'folder'); if (folder && folder.children) currentList = folder.children; else return []; } return currentList; }
         function migrateDoctorData(doctorObj) { if (doctorObj.root) return doctorObj.root; let newRoot = []; Object.keys(doctorObj).forEach(key => { if (key !== 'doctors' && key !== 'sections' && key !== 'root' && Array.isArray(doctorObj[key])) { newRoot.push({ id: 'migrated_' + Date.now(), name: key, type: 'folder', children: doctorObj[key] }); } }); if (!newRoot.find(f => f.name === "📚 Lectures")) newRoot.push({ id: 'def_lectures', name: "📚 Lectures", type: "folder", children: [] }); if (!newRoot.find(f => f.name === "🔔 Notifications")) newRoot.push({ id: 'def_notif', name: "🔔 Notifications", type: "folder", children: [] }); return newRoot; }
         function adminTextDir(str) {
@@ -11321,8 +11314,10 @@ window.enableNotifications = async function () {
             document.getElementById('admin-bot-name').value = CONFIG.botName;
             document.getElementById('admin-bot-status').value = CONFIG.botStatus;
             document.getElementById('admin-icon-remove').style.display = CONFIG.botImage ? 'inline-block' : 'none';
-            document.getElementById('admin-bg-url').value = (CONFIG.bgImage && !CONFIG.bgImage.startsWith('data:')) ? CONFIG.bgImage : "";
-            document.getElementById('admin-bg-remove').style.display = (CONFIG.bgImage && CONFIG.bgImage.startsWith('data:')) ? 'inline-block' : 'none';
+            const bgUrlEl = document.getElementById('admin-bg-url');
+            if (bgUrlEl) bgUrlEl.value = (CONFIG.bgImage && !CONFIG.bgImage.startsWith('data:')) ? CONFIG.bgImage : "";
+            const bgRmEl = document.getElementById('admin-bg-remove');
+            if (bgRmEl) bgRmEl.style.display = (CONFIG.bgImage && CONFIG.bgImage.startsWith('data:')) ? 'inline-block' : 'none';
 
             const isOwner = isOwnerUser();
             const isScopeAdmin = isScopeAdminUser();
@@ -11939,11 +11934,12 @@ window.enableNotifications = async function () {
             if (_orvixBooted) return;
             _orvixBooted = true;
             try {
-                initTheme();
-                if (typeof window.applyLanguageToDOM === 'function') window.applyLanguageToDOM();
                 const storedScope = loadScope();
                 APP_SCOPE = storedScope || getDefaultScope();
                 applyScopeRuntime(APP_SCOPE);
+                try { initTheme(); } catch (e) { console.error('[Boot] initTheme:', e); }
+                try { if (typeof window.applyPersonalAccent === 'function') window.applyPersonalAccent(); } catch (e) {}
+                try { if (typeof window.applyLanguageToDOM === 'function') window.applyLanguageToDOM(); } catch (e) { console.error('[Boot] applyLang:', e); }
                 fillScopeForm();
                 syncScopeFormValues();
 
