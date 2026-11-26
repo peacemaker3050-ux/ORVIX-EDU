@@ -446,6 +446,151 @@ async function handleAdminConfigSave(request, env) {
   return jsonResponse(request, { ok: true, scopeKey });
 }
 
+async function handleAdminGrades(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(body.scopeKey, env);
+  const perm = await getCallerPermission(request, body, scopeKey, env);
+  if (!perm.allowed) {
+    return jsonResponse(request, { error: "Admin permission required" }, 403);
+  }
+  const action = String(body.action || "").trim();
+  const subjectName = String(body.subjectName || "").trim();
+  const subjectKey = String(body.subjectKey || "").trim();
+  if (perm.tier === "subject") {
+    if (action === "import_auth") {
+      return jsonResponse(request, { error: "Scope admin or owner required to import student accounts" }, 403);
+    }
+    if (!subjectName || !perm.subjects.includes(subjectName)) {
+      return jsonResponse(request, { error: `Subject permission required for ${subjectName || "subject"}` }, 403);
+    }
+  }
+  const dbToken = await getRtdbAccessToken(env);
+  const base = scopedDbBase(scopeKey, env);
+  const qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
+  const nowTs = Date.now();
+  const timeStr = new Date(nowTs).toLocaleString("en-GB", { hour12: false });
+  const writeAudit = async (auditAction, details) => {
+    await fetch(`${base}/gradeAudit.json${qAuth}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: auditAction, details: details || "", by: perm.email || "admin", ts: nowTs, time: timeStr }),
+    }).catch(() => {});
+  };
+
+  if (action === "import_auth") {
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+    if (!entries.length) return jsonResponse(request, { error: "No account entries provided" }, 400);
+    const patch = {};
+    for (const item of entries) {
+      const codeKey = String(item?.codeKey || "").trim();
+      const passHash = String(item?.passHash || "").trim();
+      if (!codeKey || !passHash) continue;
+      patch[codeKey] = {
+        number: String(item.number || "").trim(),
+        code: String(item.code || codeKey).trim(),
+        passHash,
+        failedAttempts: 0,
+        lockUntil: 0,
+        updatedAt: nowTs,
+      };
+    }
+    const resp = await fetch(`${base}/gradeAuth.json${qAuth}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!resp.ok) return jsonResponse(request, { error: "Failed to save gradeAuth" }, 500);
+    await writeAudit("IMPORT_AUTH", `${Object.keys(patch).length} student accounts`);
+    return jsonResponse(request, { ok: true, count: Object.keys(patch).length });
+  }
+
+  if (action === "import_grades") {
+    if (!subjectName || !subjectKey) return jsonResponse(request, { error: "Subject is required" }, 400);
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+    if (!entries.length) return jsonResponse(request, { error: "No grade entries provided" }, 400);
+    const recResp = await fetch(`${base}/gradeRecords.json${qAuth}`);
+    const allRecords = recResp.ok ? ((await recResp.json()) || {}) : {};
+    const snapshot = {};
+    Object.keys(allRecords).forEach((ck) => {
+      const sc = Number(allRecords[ck]?.[subjectKey] || 0);
+      if (Number.isFinite(sc) && sc !== 0) snapshot[ck] = sc;
+    });
+    await fetch(`${base}/gradeSnapshots/${encodeURIComponent(subjectKey)}.json${qAuth}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ts: nowTs, time: timeStr, data: snapshot }),
+    });
+    const updates = {};
+    const accumulate = body.accumulate !== false;
+    let updatedCount = 0;
+    for (const item of entries) {
+      const codeKey = String(item?.codeKey || "").trim();
+      const score = Number(item?.score);
+      if (!codeKey || !Number.isFinite(score)) continue;
+      const prev = Number(allRecords[codeKey]?.[subjectKey] || 0);
+      const nextVal = accumulate ? Math.round((prev + score) * 100) / 100 : Math.round(score * 100) / 100;
+      updates[`gradeRecords/${codeKey}/${subjectKey}`] = nextVal;
+      updatedCount++;
+    }
+    const patchResp = await fetch(`${base}/.json${qAuth}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    if (!patchResp.ok) return jsonResponse(request, { error: "Failed to update gradeRecords" }, 500);
+    await writeAudit("IMPORT_GRADES", `${subjectName}: ${updatedCount} rows`);
+    return jsonResponse(request, { ok: true, count: updatedCount });
+  }
+
+  if (action === "set_release") {
+    if (!subjectName || !subjectKey) return jsonResponse(request, { error: "Subject is required" }, 400);
+    const released = !!body.released;
+    const resp = await fetch(`${base}/gradeRelease/${encodeURIComponent(subjectKey)}.json${qAuth}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(released),
+    });
+    if (!resp.ok) return jsonResponse(request, { error: "Failed to update release state" }, 500);
+    await writeAudit(released ? "RELEASE_SUBJECT" : "HIDE_SUBJECT", subjectName);
+    return jsonResponse(request, { ok: true, released });
+  }
+
+  if (action === "rollback") {
+    if (!subjectName || !subjectKey) return jsonResponse(request, { error: "Subject is required" }, 400);
+    const snapResp = await fetch(`${base}/gradeSnapshots/${encodeURIComponent(subjectKey)}.json${qAuth}`);
+    const snaps = snapResp.ok ? ((await snapResp.json()) || {}) : {};
+    const entries = Object.entries(snaps).sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0));
+    if (!entries.length) return jsonResponse(request, { error: "No snapshot available" }, 404);
+    const snapshotData = entries[0][1]?.data || {};
+    const recResp = await fetch(`${base}/gradeRecords.json${qAuth}`);
+    const allRecords = recResp.ok ? ((await recResp.json()) || {}) : {};
+    const updates = {};
+    Object.keys(allRecords).forEach((ck) => {
+      updates[`gradeRecords/${ck}/${subjectKey}`] = null;
+    });
+    Object.keys(snapshotData).forEach((ck) => {
+      updates[`gradeRecords/${ck}/${subjectKey}`] = Number(snapshotData[ck]) || 0;
+    });
+    const patchResp = await fetch(`${base}/.json${qAuth}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+    });
+    if (!patchResp.ok) return jsonResponse(request, { error: "Rollback failed" }, 500);
+    await writeAudit("ROLLBACK_SUBJECT", `${subjectName} restored to snapshot`);
+    return jsonResponse(request, { ok: true });
+  }
+
+  if (action === "clear_record") {
+    const codeKey = String(body.codeKey || "").trim();
+    if (!codeKey) return jsonResponse(request, { error: "codeKey required" }, 400);
+    await fetch(`${base}/gradeRecords/${encodeURIComponent(codeKey)}.json${qAuth}`, { method: "DELETE" });
+    return jsonResponse(request, { ok: true });
+  }
+
+  return jsonResponse(request, { error: "Unknown grades action" }, 400);
+}
+
 async function handleAdminPermissions(request, env) {
   const body = await request.json().catch(() => ({}));
   const scopeKey = normalizeScopeKey(body.scopeKey, env);
@@ -1573,6 +1718,9 @@ export default {
       }
       if (path === "/admin/config" && request.method === "POST") {
         return await handleAdminConfigSave(request, env);
+      }
+      if (path === "/admin/grades" && request.method === "POST") {
+        return await handleAdminGrades(request, env);
       }
       if (path === "/send-notification" && request.method === "POST") {
         return await handleSendNotification(request, env);
