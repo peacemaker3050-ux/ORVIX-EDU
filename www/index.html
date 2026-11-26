@@ -6183,6 +6183,20 @@
             font-size: 18px;
             flex-shrink: 0;
         }
+        .home-file-status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            background: #64748b;
+        }
+        .home-file-status-dot.offline {
+            background: #22c55e;
+            box-shadow: 0 0 6px rgba(34, 197, 94, 0.45);
+        }
+        .home-file-status-dot.notif {
+            background: #fbbf24;
+        }
         .home-file-info {
             flex: 1;
             min-width: 0;
@@ -6194,7 +6208,6 @@
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            margin-bottom: 3px;
         }
         .home-file-meta {
             display: flex;
@@ -9197,17 +9210,13 @@
                     card.className = 'home-file-card';
                     card.onclick = () => handleFileClick(item);
 
-                    const badgeHtml = isNotif
-                        ? `<span class="home-file-badge notif">${window.t('home_badge_notif')}</span>`
-                        : (isCached
-                            ? `<span class="home-file-badge offline">${window.t('home_badge_offline')}</span>`
-                            : `<span class="home-file-badge online">${window.t('home_badge_online')}</span>`);
+                    const dotClass = isNotif ? 'notif' : (isCached ? 'offline' : '');
 
                     card.innerHTML = `
                         <div class="home-file-icon">${icon}</div>
+                        <span class="home-file-status-dot ${dotClass}"></span>
                         <div class="home-file-info">
                             <div class="home-file-name">${escapeHtmlText(item.name)}</div>
-                            <div class="home-file-meta">${badgeHtml}</div>
                         </div>
                     `;
 
@@ -9280,7 +9289,7 @@
                     if (url.includes('/document/')) return `https://docs.google.com/document/d/${driveId}/export?format=pdf`;
                     if (url.includes('/presentation/')) return `https://docs.google.com/presentation/d/${driveId}/export/pdf`;
                     if (url.includes('/spreadsheets/')) return `https://docs.google.com/spreadsheets/d/${driveId}/export?format=xlsx`;
-                    return `https://drive.google.com/uc?export=download&id=${driveId}&confirm=t`;
+                    return `https://drive.usercontent.google.com/download?id=${driveId}&export=download&confirm=t`;
                 }
                 return url;
             },
@@ -9293,7 +9302,17 @@
                 const fs = window.Capacitor?.Plugins?.Filesystem;
                 if (fs && found.relPath) {
                     try {
-                        await fs.stat({ path: found.relPath, directory: 'DATA' });
+                        const st = await fs.stat({ path: found.relPath, directory: 'DATA' });
+                        if (st && typeof st.size === 'number' && st.size === 0) {
+                            throw new Error('Empty cached file');
+                        }
+                        if (!found.webviewUrl || !found.nativeUri) {
+                            try {
+                                const uriRes = await fs.getUri({ path: found.relPath, directory: 'DATA' });
+                                found.nativeUri = uriRes.uri;
+                                found.webviewUrl = window.Capacitor.convertFileSrc(uriRes.uri);
+                            } catch (e) {}
+                        }
                         return found;
                     } catch (e) {
                         const cleaned = reg.filter(r => r.name !== found.name);
@@ -9347,6 +9366,41 @@
                         directory: 'DATA',
                         progress: !silent
                     });
+
+                    // Verify non-HTML download (avoid caching Drive interstitial pages)
+                    const lowerName = (fileName || '').toLowerCase();
+                    if (!lowerName.endsWith('.html') && !lowerName.endsWith('.htm')) {
+                        try {
+                            const statRes = await fs.stat({ path: relPath, directory: 'DATA' });
+                            if (!statRes || statRes.size === 0) throw new Error('Empty file');
+                            if (statRes.size < 200000) {
+                                const headRes = await fs.readFile({ path: relPath, directory: 'DATA' });
+                                const headTxt = atob(headRes.data.slice(0, 128)).trim().toLowerCase();
+                                if (headTxt.startsWith('<!doctype') || headTxt.startsWith('<html')) {
+                                    // Fallback to legacy uc?export=download URL once
+                                    if (driveId && dlUrl.includes('drive.usercontent.google.com')) {
+                                        await fs.downloadFile({
+                                            url: `https://drive.google.com/uc?export=download&id=${driveId}&confirm=t`,
+                                            path: relPath,
+                                            directory: 'DATA',
+                                            progress: false
+                                        });
+                                        const retryRes = await fs.readFile({ path: relPath, directory: 'DATA' });
+                                        const retryTxt = atob(retryRes.data.slice(0, 128)).trim().toLowerCase();
+                                        if (retryTxt.startsWith('<!doctype') || retryTxt.startsWith('<html')) {
+                                            await fs.deleteFile({ path: relPath, directory: 'DATA' }).catch(() => {});
+                                            throw new Error('Download returned HTML instead of file');
+                                        }
+                                    } else {
+                                        await fs.deleteFile({ path: relPath, directory: 'DATA' }).catch(() => {});
+                                        throw new Error('Download returned HTML instead of file');
+                                    }
+                                }
+                            }
+                        } catch (verErr) {
+                            if (verErr && verErr.message && verErr.message.includes('HTML')) throw verErr;
+                        }
+                    }
 
                     const uriRes = await fs.getUri({ path: relPath, directory: 'DATA' });
                     const nativeUri = uriRes.uri;
@@ -10415,12 +10469,16 @@ window.enableNotifications = async function () {
             if (!slot) return;
             slot.innerHTML = '';
             if (CONFIG.generalBroadcast && CONFIG.generalBroadcast.active) {
+                const bcTitle = String(CONFIG.generalBroadcast.title || 'إعلان هام');
+                const bcBody = String(CONFIG.generalBroadcast.body || '');
+                const titleDir = /[\u0600-\u06FF]/.test(bcTitle) ? 'rtl' : 'ltr';
+                const bodyDir = /[\u0600-\u06FF]/.test(bcBody) ? 'rtl' : 'ltr';
                 slot.innerHTML = `
                     <div class="home-broadcast-banner" onclick="window.markBroadcastRead()">
                         <div class="home-broadcast-icon">📣</div>
                         <div class="home-broadcast-body">
-                            <div class="home-broadcast-title">${escapeHtmlText(CONFIG.generalBroadcast.title || 'إعلان هام')}</div>
-                            <div class="home-broadcast-text">${escapeHtmlText(CONFIG.generalBroadcast.body || '')}</div>
+                            <div class="home-broadcast-title" dir="${titleDir}" style="text-align:${titleDir === 'rtl' ? 'right' : 'left'};">${escapeHtmlText(bcTitle)}</div>
+                            <div class="home-broadcast-text" dir="${bodyDir}" style="text-align:${bodyDir === 'rtl' ? 'right' : 'left'};">${escapeHtmlText(bcBody)}</div>
                         </div>
                     </div>`;
             }
