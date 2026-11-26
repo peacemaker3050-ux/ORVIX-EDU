@@ -1140,8 +1140,8 @@
         }
 
         .admin-nav-bar {
-            background: #111a2e;
-            border-bottom: 1px solid var(--border-color);
+            background: #0f172a;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.12);
             padding: 10px 14px;
             display: flex;
             gap: 8px;
@@ -1157,37 +1157,73 @@
         }
 
         .nav-item {
-            flex: 1;
-            min-width: 70px;
-            padding: 10px 5px;
+            flex: 0 0 auto;
+            padding: 8px 14px;
             text-align: center;
-            color: var(--text-secondary);
-            font-size: 12px;
-            font-weight: 600;
-            border-radius: var(--radius-md);
+            color: #94a3b8;
+            font-size: 12.5px;
+            font-weight: 700;
+            border-radius: 999px;
             cursor: pointer;
-            transition: all 0.3s;
+            transition: background 0.2s, color 0.2s, border-color 0.2s;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 4px;
-            background: rgba(255, 255, 255, 0.03);
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            white-space: nowrap;
         }
 
         .nav-item span {
-            font-size: 18px;
+            font-size: 12.5px;
         }
 
         .nav-item:hover {
-            background: rgba(255, 255, 255, 0.1);
-            color: #fff;
+            background: rgba(255, 255, 255, 0.09);
+            color: #f8fafc;
         }
 
         .nav-item.active {
-            background: var(--accent-primary);
-            color: #fff;
-            box-shadow: 0 2px 10px rgba(59, 130, 246, 0.4);
+            background: #2563eb;
+            border-color: #3b82f6;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
+        }
+
+        .admin-card {
+            background: #111a2e;
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 14px;
+        }
+
+        .admin-card-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: #f8fafc;
+            margin: 0 0 4px 0;
+        }
+
+        .admin-card-sub {
+            font-size: 12px;
+            color: #94a3b8;
+            margin: 0 0 12px 0;
+            line-height: 1.45;
+        }
+
+        body.light-mode .admin-card {
+            background: #ffffff;
+            border-color: #e2e8f0;
+        }
+
+        body.light-mode .admin-card-title {
+            color: #0f172a;
+        }
+
+        body.light-mode .admin-card-sub {
+            color: #475569;
         }
 
         .admin-content-wrapper {
@@ -7224,43 +7260,70 @@
                 <div id="broadcast-preview"
                     style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px;"></div>
             </div>
-            <div id="tab-data" class="tab-content">
-                <div class="data-path" id="admin-data-path"
-                    style="font-size:13px; color:#94a3b8; margin-bottom:15px; display:flex; align-items:center; gap:5px;">
-                    Home</div>
-                <div id="admin-data-view-container">
-                    <div class="data-list" id="admin-list-items"></div>
-                    <div class="form-group"
-                        style="background: rgba(59, 130, 246, 0.05); padding: 15px; border-radius: 12px; border: 1px solid rgba(59, 130, 246, 0.2);">
-                        <div style="font-weight:bold; margin-bottom:10px; color:#60a5fa;">Add New</div>
-                        <div class="radio-group" id="add-type-selector" style="display:none;"><label
-                                class="radio-label active" onclick="window.setAddType('file', this)"><input type="radio"
-                                    name="addType" value="file" checked> 📄 File</label><label class="radio-label"
-                                onclick="window.setAddType('folder', this)"><input type="radio" name="addType"
-                                    value="folder"> 📁 Folder</label></div>
-                        <div class="form-group" style="margin-bottom:10px;"><input type="text" id="new-item-name"
-                                class="form-input" placeholder="Name..."></div>
-                        <div id="file-link-input-group" style="margin-bottom:10px;"><input type="file"
-                                id="new-item-file" accept="*/*"
-                                style="color:#aaa; font-size:12px; background:rgba(0,0,0,0.2); padding:8px; width:100%; border-radius:8px; border:1px solid rgba(59,130,246,0.3);">
-                            <div style="display:flex; align-items:center; gap:10px; margin-top:10px;"><span
-                                    style="font-size:13px; color:#94a3b8;">Same name</span>
-                                <div id="same-name-toggle" onclick="window.toggleSameName()"
-                                    style="width:44px; height:24px; border-radius:12px; background:#334155; cursor:pointer; position:relative; transition:background 0.2s;">
-                                    <div id="same-name-knob"
-                                        style="width:20px; height:20px; border-radius:50%; background:#fff; position:absolute; top:2px; left:2px; transition:left 0.2s;">
-                                    </div>
+            <div id="tab-data" class="tab-content" style="padding:12px 14px 28px;">
+                <!-- Top Subject Picker (mirrors student Home strip) -->
+                <div class="home-subjects-strip-wrap" style="border-radius:14px;border:1px solid rgba(148,163,184,0.14);margin-bottom:10px;padding:6px 10px;">
+                    <div class="home-subjects-strip" id="admin-subjects-strip"></div>
+                </div>
+                <div id="admin-add-subject-row" style="display:flex;gap:8px;margin-bottom:10px;">
+                    <input type="text" id="admin-new-subject-input" class="form-input" placeholder="New subject name..." style="flex:1;padding:9px 12px;font-size:13px;">
+                    <button type="button" class="btn-save" style="width:auto;margin:0;padding:0 16px;font-size:12.5px;" onclick="window.adminCreateSubject()">+ Subject</button>
+                </div>
+
+                <!-- Two Side-by-Side Panels: Doctors | Folders -->
+                <div class="home-split-grid" style="margin-bottom:12px;">
+                    <div class="home-split-col">
+                        <div class="home-col-header">
+                            <div class="home-col-title">Doctors</div>
+                        </div>
+                        <div class="home-col-list" id="admin-doc-list" style="max-height:190px;"></div>
+                        <div id="admin-add-doc-row" style="display:flex;gap:6px;margin-top:8px;">
+                            <input type="text" id="admin-new-doc-input" class="form-input" placeholder="Add doctor..." style="flex:1;padding:7px 9px;font-size:12px;">
+                            <button type="button" class="btn-sm btn-edit" style="margin:0;padding:0 10px;font-weight:700;" onclick="window.adminCreateDoctor()">+</button>
+                        </div>
+                    </div>
+                    <div class="home-split-col">
+                        <div class="home-col-header">
+                            <div class="home-col-title" id="admin-sec-title">Folders</div>
+                            <button type="button" class="home-col-back" id="admin-sec-back" style="display:none;" onclick="window.adminPopFolder()">Back</button>
+                        </div>
+                        <div class="home-col-list" id="admin-sec-list" style="max-height:190px;"></div>
+                        <div id="admin-add-folder-row" style="display:flex;gap:6px;margin-top:8px;">
+                            <input type="text" id="new-item-name" class="form-input" placeholder="Add folder..." style="flex:1;padding:7px 9px;font-size:12px;">
+                            <button type="button" class="btn-sm btn-edit" style="margin:0;padding:0 10px;font-weight:700;" onclick="window.adminCreateFolder()">+</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Upload Action Area (no existing files inside upload box) -->
+                <div class="admin-card" id="admin-upload-card">
+                    <div class="admin-card-title">Upload File</div>
+                    <div class="admin-card-sub" id="admin-upload-target-label">Select a subject, doctor, and folder above to upload.</div>
+                    <div id="add-type-selector" style="display:none;"></div>
+                    <div id="file-link-input-group">
+                        <input type="file" id="new-item-file" accept="*/*"
+                            style="color:#cbd5e1;font-size:12px;background:rgba(0,0,0,0.22);padding:10px;width:100%;border-radius:10px;border:1px solid rgba(148,163,184,0.18);">
+                        <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
+                            <span style="font-size:12.5px;color:#94a3b8;">Keep original filename</span>
+                            <div id="same-name-toggle" onclick="window.toggleSameName()"
+                                style="width:44px;height:24px;border-radius:12px;background:#334155;cursor:pointer;position:relative;transition:background 0.2s;">
+                                <div id="same-name-knob"
+                                    style="width:20px;height:20px;border-radius:50%;background:#fff;position:absolute;top:2px;left:2px;transition:left 0.2s;">
                                 </div>
                             </div>
-                            <div id="rename-input-group" style="display:none; margin-top:10px;"><input type="text"
-                                    id="new-item-rename" class="form-input" placeholder="Enter custom file name...">
-                            </div>
-                            <div id="upload-progress"
-                                style="display:none; margin-top:8px; font-size:12px; color:#60a5fa; text-align:center;">
-                                Uploading...</div>
-                        </div><button class="btn-save" style="margin-top:10px; padding:10px;"
-                            onclick="window.addAdminDataItem()">📤 Upload & Add</button>
+                        </div>
+                        <div id="rename-input-group" style="display:none;margin-top:10px;">
+                            <input type="text" id="new-item-rename" class="form-input" placeholder="Enter custom file name...">
+                        </div>
+                        <div id="upload-progress" style="display:none;margin-top:8px;font-size:12px;color:#60a5fa;text-align:center;">Uploading...</div>
                     </div>
+                    <button type="button" class="btn-save" style="margin-top:12px;" onclick="window.adminUploadCurrentFile()">Upload File</button>
+                </div>
+
+                <!-- Files in Current Folder (with delete trash icon) -->
+                <div class="admin-card" id="admin-files-manage-card">
+                    <div class="admin-card-title">Files in Selected Folder</div>
+                    <div id="admin-files-list" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;"></div>
                 </div>
             </div>
             <div id="tab-quicklinks" class="tab-content">
@@ -7372,72 +7435,69 @@
                     style="background:linear-gradient(135deg,#6366f1,#a855f7);box-shadow:0 4px 15px rgba(99,102,241,.3);"
                     onclick="window.sendPoll()">📢 Send</button>
             </div>
-            <div id="tab-grades" class="tab-content">
-                <div class="admin-section-title" style="color: #22c55e;">📊 Grade Tracker Config (Owner Only)</div>
-                <p style="font-size:13px; color:#94a3b8; margin-bottom:16px;">Set the max score for each subject. Total
-                    must equal 750.</p>
-                <div id="gt-admin-subjects-list"></div>
-                <div id="gt-admin-total-row"
-                    style="display:flex; justify-content:space-between; align-items:center; padding:12px; background:rgba(99,102,241,.1); border-radius:10px; margin-bottom:16px; border:1px solid rgba(99,102,241,.2);">
-                    <span style="font-weight:700;">Total</span>
-                    <span id="gt-admin-total"
-                        style="font-weight:900; font-family:monospace; font-size:18px; color:#6366f1;">0 / 750</span>
+            <div id="tab-grades" class="tab-content" style="padding:14px 16px 32px;">
+                <div class="admin-card">
+                    <div class="admin-card-title">Subject Max Scores</div>
+                    <div class="admin-card-sub">Set the maximum coursework score per subject (total 750).</div>
+                    <div id="gt-admin-subjects-list"></div>
+                    <div id="gt-admin-total-row"
+                        style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:rgba(37,99,235,0.1);border-radius:10px;margin:10px 0 12px;border:1px solid rgba(59,130,246,0.22);">
+                        <span style="font-weight:700;font-size:13px;">Total</span>
+                        <span id="gt-admin-total" style="font-weight:800;font-family:monospace;font-size:16px;color:#60a5fa;">0 / 750</span>
+                    </div>
+                    <button class="btn-save" onclick="window.saveGradeConfig()">Save Grade Config</button>
                 </div>
-                <button class="btn-save" style="background:linear-gradient(135deg,#22c55e,#16a34a);"
-                    onclick="window.saveGradeConfig()">Save Grade Config</button>
-                <div class="admin-section-title" style="color:#f59e0b;">🔐 Import Student Accounts</div>
-                <p style="font-size:12px;color:#94a3b8;">Upload one-time accounts file columns:
-                    <b>number,code,password</b> (CSV or Excel).</p>
-                <div style="display:flex;gap:8px;margin-bottom:10px;">
-                    <button class="btn-sm btn-edit" style="margin:0;padding:8px 12px;border-radius:8px;"
-                        onclick="window.gtDownloadAuthTemplate()">⬇️ Accounts Template</button>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Accounts File (CSV / XLSX / XLS)</label>
+
+                <div class="admin-card">
+                    <div class="admin-card-title">Student Accounts</div>
+                    <div class="admin-card-sub">Import student credentials (CSV / Excel: number, code, password).</div>
+                    <div style="margin-bottom:10px;">
+                        <button class="btn-sm btn-edit" style="margin:0;padding:7px 12px;border-radius:8px;"
+                            onclick="window.gtDownloadAuthTemplate()">Download Template</button>
+                    </div>
                     <input type="file" id="gt-auth-file" accept=".csv,text/csv,.xlsx,.xls"
-                        style="color:#aaa; font-size:12px; background: rgba(0,0,0,0.2); padding: 8px; width:100%;">
+                        style="color:#cbd5e1;font-size:12px;background:rgba(0,0,0,0.22);padding:10px;width:100%;border-radius:10px;border:1px solid rgba(148,163,184,0.18);margin-bottom:10px;">
+                    <button class="btn-save" onclick="window.gtImportAuth()">Import Accounts</button>
+                    <div id="gt-auth-result" style="font-size:12px;color:#94a3b8;margin-top:8px;"></div>
                 </div>
-                <button class="btn-save" style="background:linear-gradient(135deg,#f59e0b,#d97706);"
-                    onclick="window.gtImportAuth()">Upload Accounts</button>
-                <div id="gt-auth-result" style="font-size:12px;color:#94a3b8;margin-top:10px;margin-bottom:14px;"></div>
-                <div class="admin-section-title" style="color:#60a5fa;">📥 Import Subject Grades (CSV / Excel)</div>
-                <p style="font-size:12px;color:#94a3b8;">Choose subject then upload file columns: <b>code,score</b>
-                    (header optional). New import is added to old scores for the same subject.</p>
-                <div style="display:flex;gap:8px;margin-bottom:10px;">
-                    <button class="btn-sm btn-edit" style="margin:0;padding:8px 12px;border-radius:8px;"
-                        onclick="window.gtDownloadGradesTemplate()">⬇️ Grades Template</button>
+
+                <div class="admin-card">
+                    <div class="admin-card-title">Import &amp; Export Grades</div>
+                    <div class="admin-card-sub">Select a subject to import scores (code, score) or export current coursework.</div>
+                    <div style="margin-bottom:10px;">
+                        <button class="btn-sm btn-edit" style="margin:0;padding:7px 12px;border-radius:8px;"
+                            onclick="window.gtDownloadGradesTemplate()">Download Template</button>
+                    </div>
+                    <div class="form-group" style="margin-bottom:10px;">
+                        <label class="form-label">Subject</label>
+                        <select id="gt-import-subject" class="form-select" onchange="window.gtOnImportSubjectChange()"></select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:10px;">
+                        <label class="form-label">Grades File (CSV / XLSX / XLS / PDF)</label>
+                        <input type="file" id="gt-import-file" accept=".csv,text/csv,.xlsx,.xls,.pdf,application/pdf"
+                            style="color:#cbd5e1;font-size:12px;background:rgba(0,0,0,0.22);padding:10px;width:100%;border-radius:10px;border:1px solid rgba(148,163,184,0.18);" disabled>
+                    </div>
+                    <button class="btn-save" id="gt-import-btn" onclick="window.gtImportCsv()" disabled>Upload &amp; Accumulate</button>
+                    <div id="gt-import-result" style="font-size:12px;color:#94a3b8;margin-top:8px;"></div>
+                    <button class="btn-sm btn-edit" style="width:100%;margin:10px 0 0;padding:10px;border-radius:10px;font-weight:700;"
+                        onclick="window.gtExportSubjectGrades()">Export Coursework (CSV)</button>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Subject</label>
-                    <select id="gt-import-subject" class="form-select"
-                        onchange="window.gtOnImportSubjectChange()"></select>
+
+                <div class="admin-card">
+                    <div class="admin-card-title">Release &amp; Rollback</div>
+                    <div class="admin-card-sub">Publish or hide the selected subject for students, or restore the previous snapshot.</div>
+                    <div style="display:flex;gap:8px;margin-bottom:8px;">
+                        <button class="btn-save" style="margin:0;flex:1;" onclick="window.gtSetSubjectRelease(true)">Publish Subject</button>
+                        <button class="btn-delete" style="margin:0;flex:1;" onclick="window.gtSetSubjectRelease(false)">Hide Subject</button>
+                    </div>
+                    <div id="gt-release-status" style="font-size:12px;color:#94a3b8;margin-bottom:12px;"></div>
+                    <button class="btn-sm btn-del" style="width:100%;margin:0;padding:10px;border-radius:10px;font-weight:700;"
+                        onclick="window.gtRollbackLatestSubject()">Rollback Last Import</button>
+                    <div id="gt-rollback-status" style="font-size:12px;color:#94a3b8;margin-top:8px;"></div>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">File (CSV / XLSX / XLS / PDF)</label>
-                    <input type="file" id="gt-import-file" accept=".csv,text/csv,.xlsx,.xls,.pdf,application/pdf"
-                        style="color:#aaa; font-size:12px; background: rgba(0,0,0,0.2); padding: 8px; width:100%;"
-                        disabled>
-                </div>
-                <button class="btn-save" id="gt-import-btn" style="background:linear-gradient(135deg,#3b82f6,#1d4ed8);"
-                    onclick="window.gtImportCsv()" disabled>Upload & Accumulate</button>
-                <div id="gt-import-result" style="font-size:12px;color:#94a3b8;margin-top:10px;"></div>
-                <button class="btn-save" style="margin-top:12px;background:linear-gradient(135deg,#14b8a6,#0f766e);"
-                    onclick="window.gtExportSubjectGrades()">📤 Export Coursework (Selected Subject)</button>
-                <div class="admin-section-title" style="color:#8b5cf6;">🚦 Release Control</div>
-                <p style="font-size:12px;color:#94a3b8;">Control if selected subject appears to students.</p>
-                <div style="display:flex;gap:8px;">
-                    <button class="btn-save" style="margin:0;flex:1;background:linear-gradient(135deg,#22c55e,#16a34a);"
-                        onclick="window.gtSetSubjectRelease(true)">Publish Subject</button>
-                    <button class="btn-save" style="margin:0;flex:1;background:linear-gradient(135deg,#ef4444,#dc2626);"
-                        onclick="window.gtSetSubjectRelease(false)">Hide Subject</button>
-                </div>
-                <div id="gt-release-status" style="font-size:12px;color:#94a3b8;margin-top:8px;"></div>
-                <div class="admin-section-title" style="color:#f97316;">🧯 Rollback</div>
-                <p style="font-size:12px;color:#94a3b8;">Restore latest snapshot for selected subject.</p>
-                <button class="btn-save" style="margin:0;background:linear-gradient(135deg,#f97316,#ea580c);"
-                    onclick="window.gtRollbackLatestSubject()">Rollback Last Import</button>
-                <div id="gt-rollback-status" style="font-size:12px;color:#94a3b8;margin-top:8px;"></div>
-                <div class="admin-section-title" style="color:#38bdf8;">🧾 Recent Audit Log</div>
+
+                <div class="admin-card">
+                    <div class="admin-card-title">Recent Audit Log</div>
                 <div id="gt-audit-list"
                     style="max-height:180px;overflow:auto;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px;">
                 </div>
@@ -7495,31 +7555,37 @@
                     style="background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%); box-shadow: 0 4px 15px rgba(168, 85, 247, 0.3);"
                     onclick="window.saveAppManifest()">Update App Settings</button>
             </div>
-            <div id="tab-admins" class="tab-content">
-                <div class="admin-section-title" style="color: #fbbf24;">Admin Management (Owner Only)</div>
-                <div class="form-group">
-                    <label class="form-label">Select Scope</label>
-                    <select id="adm-scope-select" class="form-select" onchange="window.admOnScopeChange()"></select>
+            <div id="tab-admins" class="tab-content" style="padding:14px 16px 32px;">
+                <div class="admin-card">
+                    <div class="admin-card-title">Assign Admin Permission</div>
+                    <div class="admin-card-sub">Grant whole-scope or subject-specific admin access for any scope.</div>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label class="form-label">Scope</label>
+                        <select id="adm-scope-select" class="form-select" onchange="window.admOnScopeChange()"></select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label class="form-label">Admin Email</label>
+                        <input type="email" id="adm-email-input" class="form-input" placeholder="student@feng.bu.edu.eg" style="direction:ltr;">
+                    </div>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label class="form-label">Permission Level</label>
+                        <select id="adm-level-select" class="form-select" onchange="window.admOnLevelChange()">
+                            <option value="scope">Whole Scope Admin (All Subjects &amp; Tools)</option>
+                            <option value="subject">Subject Admin (Specific Subject(s) Only)</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="adm-subjects-wrap" style="display:none;margin-bottom:12px;">
+                        <label class="form-label">Allowed Subjects</label>
+                        <div id="adm-subjects-boxes" style="display:flex;flex-direction:column;gap:8px;max-height:180px;overflow-y:auto;padding:10px;border-radius:10px;background:rgba(0,0,0,0.22);border:1px solid rgba(148,163,184,0.16);"></div>
+                    </div>
+                    <div id="adm-status-msg" style="display:none;font-size:12px;font-weight:600;margin-bottom:10px;"></div>
+                    <button class="btn-save" onclick="window.admSaveAdmin()">Save Admin Permission</button>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Admin Email</label>
-                    <input type="email" id="adm-email-input" class="form-input" placeholder="student@feng.bu.edu.eg" style="direction:ltr;">
+                <div class="admin-card">
+                    <div class="admin-card-title">Current Admins in Scope</div>
+                    <div class="admin-card-sub">Tap the trash icon to revoke access from this scope.</div>
+                    <div class="data-list" id="adm-current-list"></div>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Permission Level</label>
-                    <select id="adm-level-select" class="form-select" onchange="window.admOnLevelChange()">
-                        <option value="scope">Whole Scope Admin (All Subjects &amp; Tools)</option>
-                        <option value="subject">Subject Admin (Specific Subject(s) Only)</option>
-                    </select>
-                </div>
-                <div class="form-group" id="adm-subjects-wrap" style="display:none;">
-                    <label class="form-label">Allowed Subjects</label>
-                    <div id="adm-subjects-boxes" style="display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;padding:8px;border-radius:10px;background:rgba(0,0,0,0.2);border:1px solid rgba(148,163,184,0.16);"></div>
-                </div>
-                <div id="adm-status-msg" style="display:none;font-size:12px;font-weight:600;margin-bottom:10px;"></div>
-                <button class="btn-save" onclick="window.admSaveAdmin()">Save Admin Permission</button>
-                <div class="admin-section-title" style="margin-top:18px;">Current Admins in Scope</div>
-                <div class="data-list" id="adm-current-list"></div>
             </div>
         </div>
     </div>
@@ -10185,27 +10251,284 @@ window.enableNotifications = async function () {
         document.getElementById('admin-bg-url').addEventListener('input', function (e) { CONFIG.bgImage = e.target.value; applyConfig(CONFIG); });
         function getAdminCurrentContent() { if (adminNavStack.length === 0) return Object.keys(database); if (adminNavStack.length === 1) return database[adminNavStack[0]].doctors; const subject = adminNavStack[0]; const doctor = adminNavStack[1]; if (!database[subject][doctor].root) database[subject][doctor].root = migrateDoctorData(database[subject][doctor]); let currentList = database[subject][doctor].root; for (let i = 2; i < adminNavStack.length; i++) { const folderName = adminNavStack[i]; const folder = currentList.find(f => f.name === folderName && f.type === 'folder'); if (folder && folder.children) currentList = folder.children; else return []; } return currentList; }
         function migrateDoctorData(doctorObj) { if (doctorObj.root) return doctorObj.root; let newRoot = []; Object.keys(doctorObj).forEach(key => { if (key !== 'doctors' && key !== 'sections' && key !== 'root' && Array.isArray(doctorObj[key])) { newRoot.push({ id: 'migrated_' + Date.now(), name: key, type: 'folder', children: doctorObj[key] }); } }); if (!newRoot.find(f => f.name === "📚 Lectures")) newRoot.push({ id: 'def_lectures', name: "📚 Lectures", type: "folder", children: [] }); if (!newRoot.find(f => f.name === "🔔 Notifications")) newRoot.push({ id: 'def_notif', name: "🔔 Notifications", type: "folder", children: [] }); return newRoot; }
+        function adminTextDir(str) {
+            return /[\u0600-\u06FF]/.test(String(str || '')) ? 'rtl' : 'ltr';
+        }
+
         function renderAdminDataView() {
             const allowedSubjects = getAdminSubjects();
-            if (allowedSubjects && adminNavStack.length > 0 && !allowedSubjects.includes(adminNavStack[0])) {
+            const isRestricted = Array.isArray(allowedSubjects);
+            const allSubs = Object.keys(database || {});
+            const visibleSubs = isRestricted ? allSubs.filter(s => allowedSubjects.includes(s)) : allSubs;
+
+            if (adminNavStack.length > 0 && !visibleSubs.includes(adminNavStack[0])) {
                 adminNavStack = [];
             }
-            const pathContainer = document.getElementById('admin-data-path'); const listContainer = document.getElementById('admin-list-items'); const addTypeSelector = document.getElementById('add-type-selector'); const linkGroup = document.getElementById('file-link-input-group'); listContainer.innerHTML = ''; document.getElementById('new-item-name').value = ''; let pathHTML = `<span style="cursor:pointer; color:#60a5fa;" onclick="window.adminNavTo(-1)">Home</span>`; adminNavStack.forEach((item, idx) => { pathHTML += ` > <span style="cursor:pointer; color:#60a5fa;" onclick="window.adminNavTo(${idx})">${item}</span>`; }); pathContainer.innerHTML = pathHTML; let currentList = getAdminCurrentContent();
-            if (allowedSubjects && adminNavStack.length === 0) {
-                currentList = currentList.filter(s => allowedSubjects.includes(s));
+            if (adminNavStack.length === 0 && visibleSubs.length > 0) {
+                adminNavStack = [visibleSubs[0]];
             }
-            const uploadBtn = document.querySelector('#tab-data .btn-save');
-            if (allowedSubjects && adminNavStack.length === 0) {
-                addTypeSelector.style.display = 'none';
-                linkGroup.style.display = 'none';
-                document.getElementById('new-item-name').style.display = 'none';
-                if (uploadBtn) uploadBtn.style.display = 'none';
-            } else {
-                if (uploadBtn) uploadBtn.style.display = '';
-                if (adminNavStack.length >= 2) { addTypeSelector.style.display = 'flex'; linkGroup.style.display = adminAddType === 'file' ? 'block' : 'none'; document.getElementById('new-item-name').style.display = adminAddType === 'folder' ? 'block' : 'none'; document.getElementById('new-item-name').placeholder = 'Folder Name...'; } else { addTypeSelector.style.display = 'none'; linkGroup.style.display = 'none'; document.getElementById('new-item-name').style.display = 'block'; document.getElementById('new-item-name').placeholder = adminNavStack.length === 0 ? "Subject Name..." : adminNavStack.length === 1 ? "Doctor Name..." : "Folder Name..."; }
+
+            const curSub = adminNavStack[0] || '';
+            const curDoc = adminNavStack[1] || '';
+            const folderStack = adminNavStack.slice(2);
+
+            // 1. Top Subject Strip
+            const stripEl = document.getElementById('admin-subjects-strip');
+            const addSubRow = document.getElementById('admin-add-subject-row');
+            if (addSubRow) addSubRow.style.display = isRestricted ? 'none' : 'flex';
+            if (stripEl) {
+                stripEl.innerHTML = '';
+                if (visibleSubs.length === 0) {
+                    stripEl.innerHTML = '<span style="font-size:12px;color:#94a3b8;padding:4px 8px;">No subjects available</span>';
+                } else {
+                    visibleSubs.forEach(sub => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'subject-pill-btn' + (curSub === sub ? ' active' : '');
+                        btn.dir = adminTextDir(sub);
+                        btn.textContent = sub;
+                        btn.onclick = () => window.adminSelectSubject(sub);
+                        if (!isRestricted) {
+                            const del = document.createElement('span');
+                            del.textContent = ' 🗑';
+                            del.style.cssText = 'margin-left:6px;opacity:0.75;font-size:11px;';
+                            del.onclick = (e) => { e.stopPropagation(); window.deleteAdminSubject(sub); };
+                            btn.appendChild(del);
+                        }
+                        stripEl.appendChild(btn);
+                    });
+                }
             }
-            if (!currentList || currentList.length === 0) { listContainer.innerHTML = '<div style="text-align:center; color:#64748b; padding:20px;">No items found</div>'; return; } currentList.forEach((item, index) => { const div = document.createElement('div'); div.className = 'data-item'; const nameSpan = document.createElement('div'); nameSpan.className = 'data-name'; if (adminNavStack.length >= 2) { const icon = item.type === 'folder' ? '<span class="folder-icon">📁</span>' : '<span class="file-icon">📄</span>'; nameSpan.innerHTML = `${icon} ${item.name}`; if (item.type === 'folder') { nameSpan.style.cursor = 'pointer'; nameSpan.onclick = () => { adminNavStack.push(item.name); renderAdminDataView(); }; } } else { nameSpan.innerText = item; nameSpan.onclick = () => { adminNavStack.push(item); renderAdminDataView(); }; } const actionsDiv = document.createElement('div'); actionsDiv.className = 'data-actions'; if (!(allowedSubjects && adminNavStack.length === 0)) { const delBtn = document.createElement('button'); delBtn.className = 'btn-sm btn-del'; delBtn.innerText = '🗑️'; delBtn.onclick = () => deleteAdminDataItem(index); actionsDiv.appendChild(delBtn); } div.appendChild(nameSpan); div.appendChild(actionsDiv); listContainer.appendChild(div); });
+
+            // 2. Doctors Panel
+            const docListEl = document.getElementById('admin-doc-list');
+            const addDocRow = document.getElementById('admin-add-doc-row');
+            if (addDocRow) addDocRow.style.display = curSub ? 'flex' : 'none';
+            const doctors = (curSub && database[curSub] && Array.isArray(database[curSub].doctors)) ? database[curSub].doctors : [];
+            if (docListEl) {
+                docListEl.innerHTML = '';
+                if (!curSub) {
+                    docListEl.innerHTML = '<div class="home-col-empty">Select a subject</div>';
+                } else if (doctors.length === 0) {
+                    docListEl.innerHTML = '<div class="home-col-empty">No doctors yet</div>';
+                } else {
+                    doctors.forEach(doc => {
+                        const row = document.createElement('div');
+                        row.className = 'home-split-item' + (curDoc === doc ? ' active' : '');
+                        row.style.justifyContent = 'space-between';
+                        const lbl = document.createElement('span');
+                        lbl.className = 'home-split-item-label';
+                        lbl.dir = adminTextDir(doc);
+                        lbl.textContent = doc;
+                        row.onclick = () => window.adminSelectDoctor(doc);
+                        const del = document.createElement('button');
+                        del.type = 'button';
+                        del.className = 'btn-sm btn-del';
+                        del.style.cssText = 'margin:0;padding:2px 6px;font-size:11px;flex-shrink:0;';
+                        del.textContent = '🗑';
+                        del.onclick = (e) => { e.stopPropagation(); window.deleteAdminDoctor(doc); };
+                        row.appendChild(lbl);
+                        row.appendChild(del);
+                        docListEl.appendChild(row);
+                    });
+                }
+            }
+
+            // 3. Folders Panel
+            const secListEl = document.getElementById('admin-sec-list');
+            const secTitleEl = document.getElementById('admin-sec-title');
+            const secBackEl = document.getElementById('admin-sec-back');
+            const addFolderRow = document.getElementById('admin-add-folder-row');
+            if (secTitleEl) secTitleEl.textContent = folderStack.length > 0 ? folderStack[folderStack.length - 1] : 'Folders';
+            if (secBackEl) secBackEl.style.display = folderStack.length > 0 ? 'inline-block' : 'none';
+            if (addFolderRow) addFolderRow.style.display = (curSub && curDoc) ? 'flex' : 'none';
+
+            let currentItems = [];
+            if (curSub && curDoc && database[curSub] && database[curSub][curDoc]) {
+                currentItems = getAdminCurrentContent();
+            }
+            const folders = Array.isArray(currentItems) ? currentItems.filter(it => it && it.type === 'folder') : [];
+            const files = Array.isArray(currentItems) ? currentItems.filter(it => it && it.type !== 'folder') : [];
+
+            if (secListEl) {
+                secListEl.innerHTML = '';
+                if (!curDoc) {
+                    secListEl.innerHTML = '<div class="home-col-empty">Select a doctor</div>';
+                } else if (folders.length === 0) {
+                    secListEl.innerHTML = '<div class="home-col-empty">No folders here</div>';
+                } else {
+                    folders.forEach(folder => {
+                        const row = document.createElement('div');
+                        row.className = 'home-split-item';
+                        row.style.justifyContent = 'space-between';
+                        const lbl = document.createElement('span');
+                        lbl.className = 'home-split-item-label';
+                        lbl.dir = adminTextDir(folder.name);
+                        lbl.textContent = `📂 ${folder.name}`;
+                        row.onclick = () => window.adminSelectFolder(folder.name);
+                        const del = document.createElement('button');
+                        del.type = 'button';
+                        del.className = 'btn-sm btn-del';
+                        del.style.cssText = 'margin:0;padding:2px 6px;font-size:11px;flex-shrink:0;';
+                        del.textContent = '🗑';
+                        del.onclick = (e) => { e.stopPropagation(); window.deleteAdminFolder(folder.name); };
+                        row.appendChild(lbl);
+                        row.appendChild(del);
+                        secListEl.appendChild(row);
+                    });
+                }
+            }
+
+            // 4. Upload Target Label
+            const targetLbl = document.getElementById('admin-upload-target-label');
+            if (targetLbl) {
+                targetLbl.textContent = curDoc
+                    ? `Target: ${[curSub, curDoc, ...folderStack].join(' › ')}`
+                    : 'Select a subject, doctor, and folder above to upload.';
+            }
+
+            // 5. Files List Below Upload Area (for delete management)
+            const filesListEl = document.getElementById('admin-files-list');
+            if (filesListEl) {
+                filesListEl.innerHTML = '';
+                if (!curDoc) {
+                    filesListEl.innerHTML = '<div style="font-size:12px;color:#64748b;">Select a doctor/folder to view files.</div>';
+                } else if (files.length === 0) {
+                    filesListEl.innerHTML = '<div style="font-size:12px;color:#64748b;">No files in this folder.</div>';
+                } else {
+                    files.forEach(f => {
+                        const row = document.createElement('div');
+                        row.className = 'data-item';
+                        row.style.marginBottom = '0';
+                        const nameEl = document.createElement('span');
+                        nameEl.className = 'data-name';
+                        nameEl.dir = adminTextDir(f.name);
+                        nameEl.textContent = f.name;
+                        const del = document.createElement('button');
+                        del.type = 'button';
+                        del.className = 'btn-sm btn-del';
+                        del.textContent = '🗑';
+                        del.onclick = () => window.deleteAdminFile(f.name);
+                        row.appendChild(nameEl);
+                        row.appendChild(del);
+                        filesListEl.appendChild(row);
+                    });
+                }
+            }
         }
+
+        window.adminSelectSubject = function (sub) {
+            adminNavStack = [sub];
+            renderAdminDataView();
+        };
+        window.adminSelectDoctor = function (doc) {
+            if (!adminNavStack[0]) return;
+            adminNavStack = [adminNavStack[0], doc];
+            renderAdminDataView();
+        };
+        window.adminSelectFolder = function (folderName) {
+            if (adminNavStack.length < 2) return;
+            adminNavStack.push(folderName);
+            renderAdminDataView();
+        };
+        window.adminPopFolder = function () {
+            if (adminNavStack.length > 2) {
+                adminNavStack.pop();
+                renderAdminDataView();
+            }
+        };
+        window.adminCreateSubject = function () {
+            if (getAdminSubjects() !== null) return;
+            const inp = document.getElementById('admin-new-subject-input');
+            const name = (inp ? inp.value : '').trim();
+            if (!name || database[name]) return;
+            database[name] = { doctors: [] };
+            inp.value = '';
+            adminNavStack = [name];
+            saveConfigToBin(CONFIG);
+            renderAdminDataView();
+        };
+        window.adminCreateDoctor = function () {
+            const sub = adminNavStack[0];
+            if (!sub) return;
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            const inp = document.getElementById('admin-new-doc-input');
+            const name = (inp ? inp.value : '').trim();
+            if (!name) return;
+            if (!database[sub]) database[sub] = { doctors: [] };
+            if (database[sub].doctors.includes(name)) return;
+            database[sub].doctors.push(name);
+            database[sub][name] = { root: [] };
+            inp.value = '';
+            adminNavStack = [sub, name];
+            saveConfigToBin(CONFIG);
+            renderAdminDataView();
+        };
+        window.adminCreateFolder = function () {
+            if (adminNavStack.length < 2) return;
+            adminAddType = 'folder';
+            window.addAdminDataItem();
+        };
+        window.adminUploadCurrentFile = function () {
+            if (adminNavStack.length < 2) return;
+            adminAddType = 'file';
+            window.addAdminDataItem();
+        };
+        window.deleteAdminSubject = function (sub) {
+            if (getAdminSubjects() !== null) return;
+            showConfirmModal('Delete Subject', `Delete "${sub}" and all its contents?`, (ok) => {
+                if (!ok) return;
+                delete database[sub];
+                if (adminNavStack[0] === sub) adminNavStack = [];
+                saveConfigToBin(CONFIG);
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
+        window.deleteAdminDoctor = function (doc) {
+            const sub = adminNavStack[0];
+            if (!sub || !database[sub]) return;
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            showConfirmModal('Delete Doctor', `Delete "${doc}" from ${sub}?`, (ok) => {
+                if (!ok) return;
+                database[sub].doctors = (database[sub].doctors || []).filter(d => d !== doc);
+                delete database[sub][doc];
+                if (adminNavStack[1] === doc) adminNavStack = [sub];
+                saveConfigToBin(CONFIG);
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
+        window.deleteAdminFolder = function (folderName) {
+            const sub = adminNavStack[0];
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            showConfirmModal('Delete Folder', `Delete folder "${folderName}" and its contents?`, (ok) => {
+                if (!ok) return;
+                const list = getAdminCurrentContent();
+                const idx = list.findIndex(it => it && it.type === 'folder' && it.name === folderName);
+                if (idx !== -1) list.splice(idx, 1);
+                saveConfigToBin(CONFIG);
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
+        window.deleteAdminFile = function (fileName) {
+            const sub = adminNavStack[0];
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            showConfirmModal('Delete File', `Delete file "${fileName}"?`, (ok) => {
+                if (!ok) return;
+                const list = getAdminCurrentContent();
+                const idx = list.findIndex(it => it && it.type !== 'folder' && it.name === fileName);
+                if (idx !== -1) list.splice(idx, 1);
+                saveConfigToBin(CONFIG);
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
         window.adminNavTo = function (index) { if (index === -1) adminNavStack = []; else adminNavStack = adminNavStack.slice(0, index + 1); renderAdminDataView(); }
         window.setAddType = function (type, el) {
             adminAddType = type; document.querySelectorAll('.radio-label').forEach(l => l.classList.remove('active')); el.classList.add('active'); document.getElementById('file-link-input-group').style.display = type === 'file' ? 'block' : 'none';
@@ -10839,10 +11162,10 @@ window.enableNotifications = async function () {
             if (!listEl) return;
             const rows = [];
             st.admins.forEach(em => {
-                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#4ade80;">Whole Scope Admin</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','scope')">Remove</button></div>`);
+                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#4ade80;">Whole Scope Admin</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','scope')">🗑</button></div>`);
             });
             Object.entries(st.subjectAdmins).forEach(([em, subs]) => {
-                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#fbbf24;">Subjects: ${subs.join(', ')}</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','subject')">Remove</button></div>`);
+                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#fbbf24;">Subjects: ${subs.join(', ')}</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','subject')">🗑</button></div>`);
             });
             listEl.innerHTML = rows.length ? rows.join('') : '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:12px;">No scope/subject admins assigned.</div>';
         };
