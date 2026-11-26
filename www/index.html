@@ -9442,7 +9442,10 @@
             secHeader.className = 'home-col-header';
             const secTitle = document.createElement('div');
             secTitle.className = 'home-col-title';
-            secTitle.textContent = st.folderStack.length > 0 ? `📂 ${st.folderStack[st.folderStack.length - 1]}` : `📂 ${window.t('home_sections')}`;
+            const topFolderName = st.folderStack.length > 0 ? st.folderStack[st.folderStack.length - 1] : '';
+            const isTopNotif = topFolderName && /notifications/i.test(topFolderName);
+            const cleanTopFolder = String(topFolderName || '').replace(/🔔\s*/g, '').trim();
+            secTitle.textContent = st.folderStack.length > 0 ? (isTopNotif ? cleanTopFolder : `📂 ${cleanTopFolder}`) : `📂 ${window.t('home_sections')}`;
             secHeader.appendChild(secTitle);
             if (st.folderStack.length > 0) {
                 const backBtn = document.createElement('button');

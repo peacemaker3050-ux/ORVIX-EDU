@@ -980,6 +980,22 @@ async function uploadToDriveMultipart(accessToken, file, parentId) {
 // ==========================================
 // 4. Route Handlers
 // ==========================================
+async function formatScopeDriveName(scopeKey, env) {
+  try {
+    const rtdb = await getDatabase(scopeKey, env);
+    if (rtdb && typeof rtdb.botName === "string" && rtdb.botName.trim()) {
+      return rtdb.botName.trim().replace(/[\\/]/g, "-");
+    }
+  } catch {}
+  const parts = String(scopeKey || "").split("__");
+  if (parts.length === 3) {
+    const yr = { prep: "Prep", first: "Year 1", second: "Year 2", third: "Year 3", fourth: "Year 4" }[parts[1]] || parts[1];
+    const tm = { term1: "Term 1", term2: "Term 2" }[parts[2]] || parts[2];
+    return `${parts[0]} · ${yr} · ${tm}`.replace(/[\\/]/g, "-");
+  }
+  return String(scopeKey || "Default").replace(/[\\/]/g, "-");
+}
+
 async function handleUploadFile(request, env) {
   const form = await request.formData();
   const file = form.get("file");
@@ -1008,9 +1024,10 @@ async function handleUploadFile(request, env) {
 
   try {
     const accessToken = await getDriveAccessToken(env);
+    const scopeFolderName = await formatScopeDriveName(scopeKey, env);
     let currentFolderId = env.DRIVE_FOLDER_ID || "1T0MwUb-dc3UN3hMjrio1GVT6lm1mQl4Q";
     currentFolderId = await getOrCreateDriveFolder(accessToken, "Scopes", currentFolderId);
-    currentFolderId = await getOrCreateDriveFolder(accessToken, scopeKey, currentFolderId);
+    currentFolderId = await getOrCreateDriveFolder(accessToken, scopeFolderName, currentFolderId);
     if (subject) currentFolderId = await getOrCreateDriveFolder(accessToken, subject, currentFolderId);
     if (doctor) currentFolderId = await getOrCreateDriveFolder(accessToken, doctor, currentFolderId);
 
@@ -1877,6 +1894,26 @@ async function handleVerifyOtp(request, env) {
 // ==========================================
 // 8. Worker Entrypoint
 // ==========================================
+async function listDriveTree(accessToken, folderId, depth = 0) {
+  if (depth > 6) return [];
+  const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+  const resp = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,webViewLink)&pageSize=50`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const data = await resp.json();
+  const files = Array.isArray(data.files) ? data.files : [];
+  const out = [];
+  for (const f of files) {
+    if (f.mimeType === "application/vnd.google-apps.folder") {
+      const children = await listDriveTree(accessToken, f.id, depth + 1);
+      out.push({ id: f.id, name: f.name, type: "folder", children });
+    } else {
+      out.push({ id: f.id, name: f.name, type: "file", link: f.webViewLink || "" });
+    }
+  }
+  return out;
+}
+
 async function handleVotePoll(request, env) {
   const body = await request.json().catch(() => ({}));
   const scopeKey = normalizeScopeKey(body.scopeKey, env);
@@ -1927,6 +1964,16 @@ export default {
       }
       if (path === "/debug/tokens" && request.method === "GET") {
         return await handleDebugTokens(request, env);
+      }
+      if (path === "/debug/drive-tree" && request.method === "GET") {
+        const accessToken = await getDriveAccessToken(env);
+        const rootId = url.searchParams.get("folderId") || env.DRIVE_FOLDER_ID || "1T0MwUb-dc3UN3hMjrio1GVT6lm1mQl4Q";
+        const q = encodeURIComponent(`'${rootId}' in parents and trashed=false`);
+        const resp = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,webViewLink)&pageSize=100`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const data = await resp.json();
+        return jsonResponse(request, { ok: true, folderId: rootId, files: data.files || [] });
       }
       if (path === "/admin/permissions" && request.method === "POST") {
         return await handleAdminPermissions(request, env);
