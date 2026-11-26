@@ -1,0 +1,1353 @@
+/**
+ * ORVIX EDU / UniBot — Cloudflare Worker Backend
+ * Drop-in replacement for Railway api.py on Cloudflare Workers Free Tier + D1.
+ */
+
+const GROQ_TRANSCRIBE_MODEL = "whisper-large-v3-turbo";
+const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
+const APP_ICON_URL = "https://peacemaker3050-ux.github.io/2ndMec/icon-512.png";
+const OWNER_EMAIL_FALLBACK = "peacemaker3050@gmail.com";
+
+// In-memory short-lived token/JWK caches per isolate
+let _fcmTokenCache = { token: "", expiresAt: 0 };
+let _driveTokenCache = { token: "", expiresAt: 0 };
+let _jwkCache = { keys: [], expiresAt: 0 };
+
+// ==========================================
+// 1. CORS & JSON Helpers
+// ==========================================
+function corsHeaders(request) {
+  const origin = request.headers.get("Origin") || "*";
+  const allowed = [
+    "https://peacemaker3050-ux.github.io",
+    "https://claude.ai",
+    "https://localhost",
+    "http://localhost",
+    "capacitor://localhost",
+  ];
+  const allowOrigin = allowed.includes(origin) ? origin : "*";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key",
+    "Access-Control-Allow-Credentials": "true",
+  };
+}
+
+function jsonResponse(request, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...corsHeaders(request),
+    },
+  });
+}
+
+function normalizeScopeKey(scopeKey, env) {
+  const s = String(scopeKey || env.DEFAULT_SCOPE_KEY || "ميكانيكا__second__term2").trim();
+  return s || "ميكانيكا__second__term2";
+}
+
+function scopedDbBase(scopeKey, env) {
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  return `${base}/scopes/${encodeURIComponent(normalizeScopeKey(scopeKey, env))}`;
+}
+
+function unwrapFirebaseData(raw) {
+  let parsed = raw;
+  while (parsed && typeof parsed.data === "string") {
+    try {
+      parsed = JSON.parse(parsed.data);
+    } catch {
+      break;
+    }
+  }
+  if (parsed && typeof parsed.data === "object" && parsed.data !== null) {
+    parsed = parsed.data;
+  }
+  return parsed || { database: {} };
+}
+
+async function getDatabase(scopeKey, env) {
+  try {
+    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/.json`);
+    if (!resp.ok) return { database: {} };
+    const raw = await resp.json();
+    return unwrapFirebaseData(raw);
+  } catch {
+    return { database: {} };
+  }
+}
+
+async function getAllScopeKeys(env) {
+  try {
+    const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+    const resp = await fetch(`${base}/scopes.json?shallow=true`);
+    if (!resp.ok) return [normalizeScopeKey(null, env)];
+    const data = await resp.json();
+    if (data && typeof data === "object" && Object.keys(data).length > 0) {
+      return Object.keys(data);
+    }
+  } catch {}
+  return [normalizeScopeKey(null, env)];
+}
+
+// ==========================================
+// 2. Crypto / Firebase Auth & FCM v1
+// ==========================================
+function base64UrlToUint8Array(b64u) {
+  const b64 = b64u.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (b64u.length % 4)) % 4);
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function uint8ArrayToBase64Url(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function pemToArrayBuffer(pem) {
+  const clean = pem.replace(/-----BEGIN [^-]+-----/, "").replace(/-----END [^-]+-----/, "").replace(/\s+/g, "");
+  const bin = atob(clean);
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return buf.buffer;
+}
+
+function getServiceAccount(env) {
+  if (!env.SERVICE_ACCOUNT_JSON) return null;
+  try {
+    return JSON.parse(env.SERVICE_ACCOUNT_JSON);
+  } catch {
+    return null;
+  }
+}
+
+async function getFirebaseJwks() {
+  const now = Date.now();
+  if (_jwkCache.keys.length > 0 && now < _jwkCache.expiresAt) {
+    return _jwkCache.keys;
+  }
+  const resp = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+  if (!resp.ok) return [];
+  const data = await resp.json();
+  _jwkCache = { keys: data.keys || [], expiresAt: now + 3600 * 1000 };
+  return _jwkCache.keys;
+}
+
+async function verifyFirebaseIdToken(idToken, env) {
+  if (!idToken) return null;
+  try {
+    const parts = idToken.split(".");
+    if (parts.length !== 3) return null;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[0])));
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1])));
+
+    const sa = getServiceAccount(env);
+    const projectId = sa?.project_id || "libirary-b2424";
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!payload.exp || payload.exp < nowSec) return null;
+    if (payload.aud !== projectId) return null;
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+
+    const jwks = await getFirebaseJwks();
+    const jwk = jwks.find((k) => k.kid === header.kid);
+    if (!jwk) return null;
+
+    const key = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const sigBytes = base64UrlToUint8Array(parts[2]);
+    const dataBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sigBytes, dataBytes);
+    if (!valid) return null;
+
+    return {
+      email: String(payload.email || "").trim().toLowerCase(),
+      uid: String(payload.user_id || payload.sub || "").trim(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function isScopeAdmin(scopeKey, email, env) {
+  if (!email) return false;
+  const db = await getDatabase(scopeKey, env);
+  const ownerEmail = String(db.ownerEmail || OWNER_EMAIL_FALLBACK).trim().toLowerCase();
+  const admins = Array.isArray(db.admins)
+    ? db.admins.map((a) => String(typeof a === "string" ? a : a?.email || "").trim().toLowerCase())
+    : [];
+  const emailL = String(email).trim().toLowerCase();
+  return emailL === ownerEmail || admins.includes(emailL);
+}
+
+async function isAuthorizedAdmin(request, bodyOrForm, scopeKey, env) {
+  const adminApiKey = env.INTERNAL_ADMIN_KEY || "";
+  const providedKey = request.headers.get("X-Admin-Key") || "";
+  if (adminApiKey && providedKey === adminApiKey) return true;
+
+  const authHeader = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  const token = String(bodyOrForm?.idToken || authHeader || "").trim();
+  if (!token) return false;
+
+  const decoded = await verifyFirebaseIdToken(token, env);
+  if (!decoded || !decoded.email) return false;
+  return await isScopeAdmin(scopeKey, decoded.email, env);
+}
+
+async function getFcmAccessToken(env) {
+  const now = Date.now();
+  if (_fcmTokenCache.token && now < _fcmTokenCache.expiresAt) {
+    return _fcmTokenCache.token;
+  }
+  const sa = getServiceAccount(env);
+  if (!sa || !sa.private_key || !sa.client_email) {
+    throw new Error("SERVICE_ACCOUNT_JSON missing or invalid");
+  }
+
+  const iat = Math.floor(now / 1000);
+  const exp = iat + 3600;
+  const header = { alg: "RS256", typ: "JWT" };
+  const claim = {
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat,
+    exp,
+  };
+
+  const enc = new TextEncoder();
+  const unsigned = `${uint8ArrayToBase64Url(enc.encode(JSON.stringify(header)))}.${uint8ArrayToBase64Url(enc.encode(JSON.stringify(claim)))}`;
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToArrayBuffer(sa.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(unsigned)));
+  const jwt = `${unsigned}.${uint8ArrayToBase64Url(sig)}`;
+
+  const resp = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: jwt,
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error_description || data.error || "Failed to get FCM access token");
+  }
+  _fcmTokenCache = { token: data.access_token, expiresAt: now + 50 * 60 * 1000 };
+  return data.access_token;
+}
+
+async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env) {
+  if (!tokens || tokens.length === 0) return { success: 0, failure: 0 };
+  const sa = getServiceAccount(env);
+  const projectId = sa?.project_id || "libirary-b2424";
+  const accessToken = await getFcmAccessToken(env);
+  const fcmUrl = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
+
+  let success = 0;
+  let failure = 0;
+  const invalidTokens = new Set();
+
+  // Send in bounded parallel batches of 15
+  for (let i = 0; i < tokens.length; i += 15) {
+    const batch = tokens.slice(i, i + 15);
+    await Promise.all(
+      batch.map(async (token) => {
+        try {
+          const resp = await fetch(fcmUrl, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              message: {
+                token,
+                notification: { title, body },
+                android: {
+                  priority: "HIGH",
+                  notification: { channel_id: "orvix_default", sound: "default", color: "#3b82f6" },
+                },
+                apns: { headers: { "apns-priority": "10" } },
+                webpush: {
+                  notification: { icon: APP_ICON_URL, badge: APP_ICON_URL },
+                },
+              },
+            }),
+          });
+          if (resp.ok) {
+            success++;
+          } else {
+            failure++;
+            const errTxt = await resp.text();
+            if (
+              errTxt.includes("UNREGISTERED") ||
+              errTxt.includes("INVALID_ARGUMENT") ||
+              errTxt.includes("NotRegistered")
+            ) {
+              invalidTokens.add(token);
+            }
+          }
+        } catch {
+          failure++;
+        }
+      })
+    );
+  }
+
+  if (invalidTokens.size > 0 && userTokensMap) {
+    const base = scopedDbBase(scopeKey, env);
+    for (const [safeEmail, userData] of Object.entries(userTokensMap)) {
+      if (userData && typeof userData === "object" && Array.isArray(userData.tokens)) {
+        const filtered = userData.tokens.filter((t) => !invalidTokens.has(t));
+        if (filtered.length !== userData.tokens.length) {
+          userData.tokens = filtered;
+          await fetch(`${base}/userTokens/${encodeURIComponent(safeEmail)}.json`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(userData),
+          }).catch(() => {});
+        }
+      }
+    }
+  }
+
+  return { success, failure };
+}
+
+async function sendFcmAll(title, body, scopeKey, env) {
+  try {
+    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json`);
+    if (!resp.ok) return { success: 0, failure: 0 };
+    const userTokens = await resp.json();
+    if (!userTokens) return { success: 0, failure: 0 };
+    const tokens = [];
+    for (const userData of Object.values(userTokens)) {
+      if (Array.isArray(userData)) tokens.push(...userData);
+      else if (userData && Array.isArray(userData.tokens)) tokens.push(...userData.tokens);
+    }
+    return await sendFcmTokens([...new Set(tokens)], title, body, userTokens, scopeKey, env);
+  } catch {
+    return { success: 0, failure: 0 };
+  }
+}
+
+async function sendFcmNewFiles(title, body, scopeKey, env) {
+  try {
+    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json`);
+    if (!resp.ok) return { success: 0, failure: 0 };
+    const userTokens = await resp.json();
+    if (!userTokens) return { success: 0, failure: 0 };
+    const tokens = [];
+    for (const userData of Object.values(userTokens)) {
+      if (userData && typeof userData === "object" && userData.newFilesEnabled !== false && Array.isArray(userData.tokens)) {
+        tokens.push(...userData.tokens);
+      }
+    }
+    return await sendFcmTokens([...new Set(tokens)], title, body, userTokens, scopeKey, env);
+  } catch {
+    return { success: 0, failure: 0 };
+  }
+}
+
+// ==========================================
+// 3. Google Drive Helpers
+// ==========================================
+async function getDriveAccessToken(env) {
+  const now = Date.now();
+  if (_driveTokenCache.token && now < _driveTokenCache.expiresAt) {
+    return _driveTokenCache.token;
+  }
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) {
+    throw new Error("Google Drive OAuth secrets not configured");
+  }
+  const resp = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      refresh_token: env.GOOGLE_REFRESH_TOKEN,
+      grant_type: "refresh_token",
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error_description || data.error || "Drive token refresh failed");
+  }
+  _driveTokenCache = { token: data.access_token, expiresAt: now + 50 * 60 * 1000 };
+  return data.access_token;
+}
+
+async function getOrCreateDriveFolder(accessToken, name, parentId) {
+  const escapedName = name.replace(/'/g, "\\'");
+  const q = `name='${escapedName}' and '${parentId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+  const searchResp = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  const searchData = await searchResp.json();
+  if (searchData.files && searchData.files.length > 0) {
+    return searchData.files[0].id;
+  }
+
+  const createResp = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      name,
+      mimeType: "application/vnd.google-apps.folder",
+      parents: [parentId],
+    }),
+  });
+  const created = await createResp.json();
+  if (!created.id) throw new Error(`Failed to create Drive folder: ${name}`);
+  return created.id;
+}
+
+async function uploadToDriveMultipart(accessToken, file, parentId) {
+  const boundary = "orvix_drive_boundary_" + crypto.randomUUID().replace(/-/g, "");
+  const metadataJson = JSON.stringify({
+    name: file.name || "uploaded_file",
+    parents: [parentId],
+  });
+  const mimeType = file.type || "application/octet-stream";
+  const enc = new TextEncoder();
+
+  const part1 = enc.encode(
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadataJson}\r\n` +
+      `--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`
+  );
+  const fileBytes = new Uint8Array(await file.arrayBuffer());
+  const part3 = enc.encode(`\r\n--${boundary}--`);
+
+  const body = new Uint8Array(part1.length + fileBytes.length + part3.length);
+  body.set(part1, 0);
+  body.set(fileBytes, part1.length);
+  body.set(part3, part1.length + fileBytes.length);
+
+  const resp = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": `multipart/related; boundary=${boundary}`,
+      },
+      body,
+    }
+  );
+  const uploaded = await resp.json();
+  if (!resp.ok || !uploaded.id) {
+    throw new Error(uploaded.error?.message || "Drive upload failed");
+  }
+
+  // Make file public
+  await fetch(`https://www.googleapis.com/drive/v3/files/${uploaded.id}/permissions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ type: "anyone", role: "reader" }),
+  });
+
+  return uploaded;
+}
+
+// ==========================================
+// 4. Route Handlers
+// ==========================================
+async function handleUploadFile(request, env) {
+  const form = await request.formData();
+  const file = form.get("file");
+  if (!file || typeof file === "string") {
+    return jsonResponse(request, { error: "No file" }, 400);
+  }
+
+  const subject = String(form.get("subject") || "");
+  const doctor = String(form.get("doctor") || "");
+  const folderPath = String(form.get("folder_path") || "");
+  const notify = String(form.get("notify") ?? "true") === "true";
+  const scopeKey = normalizeScopeKey(form.get("scopeKey"), env);
+  const idToken = String(form.get("idToken") || "");
+
+  const authorized = await isAuthorizedAdmin(request, { idToken }, scopeKey, env);
+  if (!authorized) {
+    return jsonResponse(request, { error: "Admin authentication required to upload files" }, 403);
+  }
+
+  try {
+    const accessToken = await getDriveAccessToken(env);
+    let currentFolderId = env.DRIVE_FOLDER_ID || "1T0MwUb-dc3UN3hMjrio1GVT6lm1mQl4Q";
+    currentFolderId = await getOrCreateDriveFolder(accessToken, "Scopes", currentFolderId);
+    currentFolderId = await getOrCreateDriveFolder(accessToken, scopeKey, currentFolderId);
+    if (subject) currentFolderId = await getOrCreateDriveFolder(accessToken, subject, currentFolderId);
+    if (doctor) currentFolderId = await getOrCreateDriveFolder(accessToken, doctor, currentFolderId);
+
+    if (folderPath) {
+      for (const rawPart of folderPath.split("/")) {
+        const part = rawPart.trim();
+        if (part) currentFolderId = await getOrCreateDriveFolder(accessToken, part, currentFolderId);
+      }
+    }
+
+    const uploaded = await uploadToDriveMultipart(accessToken, file, currentFolderId);
+    if (notify) {
+      await sendFcmNewFiles(`📂 New file — ${subject}`, file.name, scopeKey, env);
+    }
+
+    return jsonResponse(request, {
+      success: true,
+      fileId: uploaded.id,
+      fileName: file.name,
+      link: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
+      scopeKey,
+    });
+  } catch (err) {
+    return jsonResponse(request, { error: err.message || String(err) }, 500);
+  }
+}
+
+async function handleSendNotification(request, env) {
+  const data = await request.json().catch(() => ({}));
+  const title = data.title || "";
+  const body = data.body || "";
+  const scopeKey = normalizeScopeKey(data.scopeKey, env);
+  if (!title || !body) {
+    return jsonResponse(request, { error: "title and body required" }, 400);
+  }
+  const authorized = await isAuthorizedAdmin(request, data, scopeKey, env);
+  if (!authorized) {
+    return jsonResponse(request, { error: "Admin authorization required to send notifications" }, 403);
+  }
+  const res = await sendFcmAll(title, body, scopeKey, env);
+  return jsonResponse(request, res);
+}
+
+async function handleDebugTokens(request, env) {
+  const url = new URL(request.url);
+  const scopeKey = normalizeScopeKey(url.searchParams.get("scopeKey"), env);
+  const idToken = String(url.searchParams.get("idToken") || "").trim();
+  const authorized = await isAuthorizedAdmin(request, { idToken }, scopeKey, env);
+  if (!authorized) {
+    return jsonResponse(request, { error: "Admin privileges required" }, 403);
+  }
+  const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json`);
+  const data = (await resp.json().catch(() => ({}))) || {};
+  const out = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (Array.isArray(v)) out[k] = { tokens: v.length };
+    else if (v && typeof v === "object") {
+      out[k] = { tokens: (v.tokens || []).length, newFilesEnabled: Boolean(v.newFilesEnabled) };
+    }
+  }
+  return jsonResponse(request, out);
+}
+
+async function handleTranscribe(request, env) {
+  const groqKey = String(env.GROQ_API_KEY || "").trim();
+  if (!groqKey) {
+    return jsonResponse(request, { error: { message: "GROQ_API_KEY غير مضبوط على السيرفر" } }, 500);
+  }
+  const form = await request.formData();
+  const audioFile = form.get("file");
+  if (!audioFile || typeof audioFile === "string") {
+    return jsonResponse(request, { error: { message: "لا يوجد ملف صوتي" } }, 400);
+  }
+
+  const groqForm = new FormData();
+  groqForm.append("file", audioFile, audioFile.name || "audio.webm");
+  groqForm.append("model", GROQ_TRANSCRIBE_MODEL);
+  groqForm.append("response_format", "json");
+  groqForm.append(
+    "prompt",
+    "تسجيل محاضرة جامعية، الكلام ممكن يكون عربي أو إنجليزي أو عربي مع مصطلحات إنجليزية زي: السلام عليكم ورحمة الله وبركاته، المحاضرة النهاردة هنتكلم عن، هندسة ميكانيكية، Torque, Stress, Velocity."
+  );
+
+  const resp = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${groqKey}`,
+      "User-Agent": "ORVIX-EDU-Worker/1.0",
+      Accept: "application/json",
+    },
+    body: groqForm,
+  });
+  const rawText = await resp.text();
+  let data = {};
+  try { data = JSON.parse(rawText); } catch {}
+  if (!resp.ok) {
+    return jsonResponse(request, { error: { message: data?.error?.message || `Groq HTTP ${resp.status}: ${rawText.slice(0, 150)}` } }, 500);
+  }
+  return jsonResponse(request, { text: data.text || "" });
+}
+
+async function handleSummarize(request, env) {
+  const groqKey = String(env.GROQ_API_KEY || "").trim();
+  if (!groqKey) {
+    return jsonResponse(request, { error: "GROQ_API_KEY غير مضبوط على السيرفر" }, 500);
+  }
+  const body = await request.json().catch(() => ({}));
+  const text = String(body.text || "").trim();
+  if (!text) return jsonResponse(request, { error: "لا يوجد نص للتلخيص" }, 400);
+
+  const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${groqKey}`,
+      "Content-Type": "application/json",
+      "User-Agent": "ORVIX-EDU-Worker/1.0",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      model: GROQ_CHAT_MODEL,
+      messages: [
+        { role: "system", content: "لخص النص التالي بالعربية في نقاط قصيرة وواضحة، من غير أي مقدمات." },
+        { role: "user", content: text },
+      ],
+      temperature: 0.3,
+    }),
+  });
+  const rawText = await resp.text();
+  let data = {};
+  try { data = JSON.parse(rawText); } catch {}
+  if (!resp.ok) return jsonResponse(request, { error: data?.error?.message || `Groq HTTP ${resp.status}: ${rawText.slice(0, 150)}` }, 500);
+  return jsonResponse(request, { summary: data.choices?.[0]?.message?.content || "" });
+}
+
+async function handleAiChat(request, env) {
+  const groqKey = String(env.GROQ_API_KEY || "").trim();
+  if (!groqKey) {
+    return jsonResponse(request, { reply: "عذرًا، مفتاح GROQ مش مضبوط على السيرفر." });
+  }
+  const body = await request.json().catch(() => ({}));
+  const systemMsg = body.system || "";
+  const messagesIn = Array.isArray(body.messages) ? body.messages : [];
+  const groqMessages = [];
+  if (systemMsg) groqMessages.push({ role: "system", content: systemMsg });
+
+  for (const m of messagesIn) {
+    const role = m.role || "user";
+    let content = m.content || "";
+    if (Array.isArray(content)) {
+      content = content
+        .map((part) => {
+          if (part.type === "text") return part.text || "";
+          if (part.type === "image") return "[مرفق صورة من المستخدم - غير مدعوم حاليًا]";
+          if (part.type === "document") return "[مرفق ملف PDF من المستخدم - غير مدعوم حاليًا]";
+          return "";
+        })
+        .join("\n");
+    }
+    groqMessages.push({ role, content });
+  }
+
+  const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${groqKey}`,
+      "Content-Type": "application/json",
+      "User-Agent": "ORVIX-EDU-Worker/1.0",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      model: GROQ_CHAT_MODEL,
+      messages: groqMessages,
+      temperature: 0.5,
+    }),
+  });
+  const rawText = await resp.text();
+  let data = {};
+  try { data = JSON.parse(rawText); } catch {}
+  if (!resp.ok) {
+    return jsonResponse(request, {
+      reply: "حصل خطأ في الاتصال بالمساعد الذكي.",
+      error: data?.error?.message || `Groq HTTP ${resp.status}`,
+    }, 502);
+  }
+  return jsonResponse(request, { reply: data.choices?.[0]?.message?.content || "" });
+}
+
+// ==========================================
+// 5. Community Chat Endpoints (Cloudflare D1)
+// ==========================================
+async function handleChatRoutes(request, url, env) {
+  const path = url.pathname;
+  const db = env.CHAT_DB;
+
+  if (path === "/chat/config" && request.method === "GET") {
+    return jsonResponse(request, {
+      ok: true,
+      cloudinaryCloudName: env.CLOUDINARY_CLOUD_NAME || "",
+      cloudinaryUploadPreset: env.CLOUDINARY_UPLOAD_PRESET || "",
+    });
+  }
+
+  if (path === "/chat/groups" && request.method === "GET") {
+    const scopeKey = normalizeScopeKey(url.searchParams.get("scopeKey"), env);
+    const rtdb = await getDatabase(scopeKey, env);
+    const subjects = Object.keys(rtdb.database || {});
+    const groups = [{ id: "general", name: "General", type: "general" }];
+    for (const sub of subjects) {
+      groups.push({ id: `subject::${sub}`, name: sub, type: "subject" });
+    }
+    return jsonResponse(request, { ok: true, groups });
+  }
+
+  if (path === "/chat/register" && request.method === "POST") {
+    const data = await request.json().catch(() => ({}));
+    const scopeKey = normalizeScopeKey(data.scopeKey, env);
+    const name = String(data.name || "").trim();
+    const phone = String(data.phone || "").trim();
+    const idToken = String(data.idToken || "").trim();
+    const studentCode = String(data.studentCode || "").trim();
+    if (!name || !phone) return jsonResponse(request, { error: "name and phone required" }, 400);
+
+    let email = "";
+    let uid = "";
+    if (idToken) {
+      const decoded = await verifyFirebaseIdToken(idToken, env);
+      if (decoded) {
+        email = decoded.email;
+        uid = decoded.uid;
+      }
+    }
+    const now = Date.now();
+    await db
+      .prepare(
+        `INSERT INTO chat_members(scope_key, phone, name, email, uid, student_code, created_at)
+         VALUES(?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(scope_key, phone) DO UPDATE SET
+           name=excluded.name,
+           email=CASE WHEN excluded.email != '' THEN excluded.email ELSE email END,
+           uid=CASE WHEN excluded.uid != '' THEN excluded.uid ELSE uid END,
+           student_code=CASE WHEN excluded.student_code != '' THEN excluded.student_code ELSE student_code END`
+      )
+      .bind(scopeKey, phone, name, email, uid, studentCode, now)
+      .run();
+
+    return jsonResponse(request, { ok: true });
+  }
+
+  if (path === "/chat/messages" && request.method === "GET") {
+    const scopeKey = normalizeScopeKey(url.searchParams.get("scopeKey"), env);
+    const groupId = String(url.searchParams.get("groupId") || "general").trim() || "general";
+    const limit = Math.max(1, Math.min(100, parseInt(url.searchParams.get("limit") || "50", 10) || 50));
+    const beforeId = url.searchParams.get("beforeId");
+
+    const stmt = beforeId
+      ? db
+          .prepare(
+            "SELECT * FROM chat_messages WHERE scope_key=? AND group_id=? AND id < ? ORDER BY id DESC LIMIT ?"
+          )
+          .bind(scopeKey, groupId, parseInt(beforeId, 10), limit)
+      : db
+          .prepare("SELECT * FROM chat_messages WHERE scope_key=? AND group_id=? ORDER BY id DESC LIMIT ?")
+          .bind(scopeKey, groupId, limit);
+
+    const { results: rows = [] } = await stmt.all();
+    const msgIds = rows.map((r) => r.id);
+    const reactionMap = {};
+    const readMap = {};
+
+    if (msgIds.length > 0) {
+      const qMarks = msgIds.map(() => "?").join(",");
+      const rxRes = await db
+        .prepare(
+          `SELECT message_id, reaction, COUNT(*) as c FROM chat_reactions WHERE scope_key=? AND group_id=? AND message_id IN (${qMarks}) GROUP BY message_id, reaction`
+        )
+        .bind(scopeKey, groupId, ...msgIds)
+        .all();
+      for (const rr of rxRes.results || []) {
+        if (!reactionMap[rr.message_id]) reactionMap[rr.message_id] = {};
+        reactionMap[rr.message_id][rr.reaction] = rr.c;
+      }
+
+      const rdRes = await db
+        .prepare(
+          `SELECT message_id, COUNT(*) as c FROM chat_reads WHERE scope_key=? AND group_id=? AND message_id IN (${qMarks}) GROUP BY message_id`
+        )
+        .bind(scopeKey, groupId, ...msgIds)
+        .all();
+      for (const sr of rdRes.results || []) {
+        readMap[sr.message_id] = sr.c;
+      }
+    }
+
+    const messages = rows.reverse().map((r) => ({
+      ...r,
+      reactions: reactionMap[r.id] || {},
+      read_count: readMap[r.id] || 0,
+    }));
+
+    return jsonResponse(request, { ok: true, messages });
+  }
+
+  if (path === "/chat/messages" && request.method === "POST") {
+    const data = await request.json().catch(() => ({}));
+    const scopeKey = normalizeScopeKey(data.scopeKey, env);
+    const groupId = String(data.groupId || "general").trim() || "general";
+    const senderName = String(data.senderName || "").trim();
+    const senderPhone = String(data.senderPhone || "").trim();
+    const messageType = String(data.messageType || "text").trim() || "text";
+    const messageText = String(data.messageText || "").trim();
+    const mediaUrl = String(data.mediaUrl || "").trim();
+    const idToken = String(data.idToken || "").trim();
+
+    if (!senderName || !senderPhone) return jsonResponse(request, { error: "sender required" }, 400);
+    if (messageType === "text" && !messageText) return jsonResponse(request, { error: "messageText required" }, 400);
+
+    let actorIsAdmin = false;
+    if (idToken) {
+      const decoded = await verifyFirebaseIdToken(idToken, env);
+      if (decoded?.email) actorIsAdmin = await isScopeAdmin(scopeKey, decoded.email, env);
+    }
+
+    const lockRow = await db
+      .prepare("SELECT is_locked FROM chat_group_settings WHERE scope_key=? AND group_id=? LIMIT 1")
+      .bind(scopeKey, groupId)
+      .first();
+    if (lockRow && lockRow.is_locked && !actorIsAdmin) {
+      return jsonResponse(request, { error: "group is locked" }, 403);
+    }
+
+    const now = Date.now();
+    const ins = await db
+      .prepare(
+        "INSERT INTO chat_messages(scope_key, group_id, sender_name, sender_phone, message_type, message_text, media_url, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .bind(scopeKey, groupId, senderName, senderPhone, messageType, messageText, mediaUrl, now)
+      .run();
+
+    await sendFcmAll(
+      "💬 New chat message",
+      `${senderName}: ${messageText ? messageText.slice(0, 80) : "Media message"}`,
+      scopeKey,
+      env
+    );
+
+    return jsonResponse(request, { ok: true, id: ins.meta?.last_row_id || 0, createdAt: now });
+  }
+
+  if (path === "/chat/messages/delete" && request.method === "POST") {
+    const data = await request.json().catch(() => ({}));
+    const scopeKey = normalizeScopeKey(data.scopeKey, env);
+    const messageId = parseInt(data.messageId || "0", 10) || 0;
+    const phone = String(data.phone || "").trim();
+    const authHeader = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    const idToken = String(data.idToken || authHeader || "").trim();
+    if (messageId <= 0) return jsonResponse(request, { error: "invalid messageId" }, 400);
+
+    const row = await db
+      .prepare("SELECT sender_phone FROM chat_messages WHERE id=? AND scope_key=?")
+      .bind(messageId, scopeKey)
+      .first();
+    if (!row) return jsonResponse(request, { error: "message not found" }, 404);
+
+    const senderPhone = String(row.sender_phone || "").trim();
+    let actorIsAdmin = false;
+    let isOwner = false;
+
+    if (idToken) {
+      const decoded = await verifyFirebaseIdToken(idToken, env);
+      if (decoded) {
+        actorIsAdmin = await isScopeAdmin(scopeKey, decoded.email, env);
+        if (!actorIsAdmin) {
+          const member = await db
+            .prepare("SELECT phone, email, uid FROM chat_members WHERE scope_key=? AND phone=?")
+            .bind(scopeKey, senderPhone)
+            .first();
+          if (member) {
+            const mEmail = String(member.email || "").trim().toLowerCase();
+            const mUid = String(member.uid || "").trim();
+            if ((mEmail && mEmail === decoded.email) || (mUid && mUid === decoded.uid)) {
+              isOwner = true;
+            }
+          } else if (senderPhone === phone) {
+            isOwner = true;
+          }
+        }
+      }
+    } else if (senderPhone === phone) {
+      isOwner = true;
+    }
+
+    if (!actorIsAdmin && !isOwner) return jsonResponse(request, { error: "not allowed" }, 403);
+
+    await db.prepare("DELETE FROM chat_messages WHERE id=? AND scope_key=?").bind(messageId, scopeKey).run();
+    await db.prepare("DELETE FROM chat_reactions WHERE message_id=? AND scope_key=?").bind(messageId, scopeKey).run();
+    return jsonResponse(request, { ok: true });
+  }
+
+  if (path === "/chat/reactions" && request.method === "POST") {
+    const data = await request.json().catch(() => ({}));
+    const scopeKey = normalizeScopeKey(data.scopeKey, env);
+    const groupId = String(data.groupId || "general").trim() || "general";
+    const messageId = parseInt(data.messageId || "0", 10) || 0;
+    const phone = String(data.phone || "").trim();
+    const reaction = String(data.reaction || "").trim().slice(0, 8);
+    if (messageId <= 0 || !phone || !reaction) return jsonResponse(request, { error: "invalid reaction payload" }, 400);
+
+    await db
+      .prepare(
+        `INSERT INTO chat_reactions(scope_key, group_id, message_id, phone, reaction, created_at)
+         VALUES(?, ?, ?, ?, ?, ?)
+         ON CONFLICT(scope_key, group_id, message_id, phone) DO UPDATE SET reaction=excluded.reaction, created_at=excluded.created_at`
+      )
+      .bind(scopeKey, groupId, messageId, phone, reaction, Date.now())
+      .run();
+    return jsonResponse(request, { ok: true });
+  }
+
+  if (path === "/chat/read" && request.method === "POST") {
+    const data = await request.json().catch(() => ({}));
+    const scopeKey = normalizeScopeKey(data.scopeKey, env);
+    const groupId = String(data.groupId || "general").trim() || "general";
+    const phone = String(data.phone || "").trim();
+    const messageIds = Array.isArray(data.messageIds) ? data.messageIds : [];
+    if (!phone) return jsonResponse(request, { error: "invalid read payload" }, 400);
+
+    const now = Date.now();
+    for (const mid of messageIds.slice(0, 200)) {
+      const msgId = parseInt(mid, 10);
+      if (msgId > 0) {
+        await db
+          .prepare("INSERT OR IGNORE INTO chat_reads(scope_key, group_id, message_id, phone, created_at) VALUES(?, ?, ?, ?, ?)")
+          .bind(scopeKey, groupId, msgId, phone, now)
+          .run();
+      }
+    }
+    return jsonResponse(request, { ok: true });
+  }
+
+  if (path === "/chat/group-lock" && request.method === "POST") {
+    const data = await request.json().catch(() => ({}));
+    const scopeKey = normalizeScopeKey(data.scopeKey, env);
+    const groupId = String(data.groupId || "general").trim() || "general";
+    const isLocked = data.isLocked ? 1 : 0;
+    const idToken = String(data.idToken || "").trim();
+    const decoded = await verifyFirebaseIdToken(idToken, env);
+    if (!decoded?.email || !(await isScopeAdmin(scopeKey, decoded.email, env))) {
+      return jsonResponse(request, { error: "unauthorized" }, 403);
+    }
+
+    await db
+      .prepare(
+        `INSERT INTO chat_group_settings(scope_key, group_id, is_locked, updated_by, updated_at)
+         VALUES(?, ?, ?, ?, ?)
+         ON CONFLICT(scope_key, group_id) DO UPDATE SET is_locked=excluded.is_locked, updated_by=excluded.updated_by, updated_at=excluded.updated_at`
+      )
+      .bind(scopeKey, groupId, isLocked, decoded.email, Date.now())
+      .run();
+    return jsonResponse(request, { ok: true, isLocked: Boolean(isLocked) });
+  }
+
+  if (path === "/chat/members" && request.method === "GET") {
+    const scopeKey = normalizeScopeKey(url.searchParams.get("scopeKey"), env);
+    const idToken = String(url.searchParams.get("idToken") || "").trim();
+    if (!idToken) return jsonResponse(request, { error: "auth required" }, 401);
+    const decoded = await verifyFirebaseIdToken(idToken, env);
+    if (!decoded?.email || !(await isScopeAdmin(scopeKey, decoded.email, env))) {
+      return jsonResponse(request, { error: "admin only" }, 403);
+    }
+    const { results = [] } = await db
+      .prepare("SELECT id, name, phone, email, uid, student_code, created_at FROM chat_members WHERE scope_key=? ORDER BY created_at DESC")
+      .bind(scopeKey)
+      .all();
+    return jsonResponse(request, { members: results });
+  }
+
+  if (path === "/chat/group-state" && request.method === "GET") {
+    const scopeKey = normalizeScopeKey(url.searchParams.get("scopeKey"), env);
+    const groupId = String(url.searchParams.get("groupId") || "general").trim() || "general";
+    const row = await db
+      .prepare("SELECT is_locked, updated_by, updated_at FROM chat_group_settings WHERE scope_key=? AND group_id=? LIMIT 1")
+      .bind(scopeKey, groupId)
+      .first();
+    const cnt = await db
+      .prepare("SELECT COUNT(*) as c FROM chat_members WHERE scope_key=?")
+      .bind(scopeKey)
+      .first();
+    return jsonResponse(request, {
+      ok: true,
+      isLocked: row ? Boolean(row.is_locked) : false,
+      updatedBy: row ? row.updated_by : null,
+      updatedAt: row ? row.updated_at : null,
+      membersInScope: cnt ? Number(cnt.c) : 0,
+    });
+  }
+
+  return jsonResponse(request, { error: "Not found" }, 404);
+}
+
+// ==========================================
+// 6. Cron Trigger Watchers (D1 State)
+// ==========================================
+async function getWatcherState(db, key) {
+  const row = await db.prepare("SELECT state_value FROM watcher_state WHERE state_key=?").bind(key).first();
+  return row ? row.state_value : null;
+}
+
+async function setWatcherState(db, key, val) {
+  await db
+    .prepare(
+      "INSERT INTO watcher_state(state_key, state_value, updated_at) VALUES(?, ?, ?) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value, updated_at=excluded.updated_at"
+    )
+    .bind(key, String(val), Date.now())
+    .run();
+}
+
+async function runScheduledWatchers(env) {
+  const db = env.CHAT_DB;
+  if (!db) return;
+  const scopeKeys = await getAllScopeKeys(env);
+  const nowMs = Date.now();
+
+  // Cairo time (UTC+2)
+  const cairoNow = new Date(nowMs + 2 * 3600 * 1000);
+  const currentDay = cairoNow.getUTCDay(); // 0=Sunday
+  const nowTotalMin = cairoNow.getUTCHours() * 60 + cairoNow.getUTCMinutes();
+  const currentDateStr = cairoNow.toISOString().slice(0, 10);
+  const currentHHMM = `${String(cairoNow.getUTCHours()).padStart(2, "0")}:${String(cairoNow.getUTCMinutes()).padStart(2, "0")}`;
+
+  for (const scopeKey of scopeKeys) {
+    const rtdb = await getDatabase(scopeKey, env);
+
+    // 1. Poll Watcher
+    const poll = rtdb.activePoll;
+    if (poll && !poll.ended) {
+      const pollId = String(poll.question || "") + String(poll.endsAt || 0);
+      const remaining = (poll.endsAt || 0) - nowMs;
+      const stateKey = `poll:${scopeKey}`;
+      const prev = await getWatcherState(db, stateKey);
+      if (prev === null) {
+        await setWatcherState(db, stateKey, pollId);
+      } else if (prev !== pollId && remaining > 0) {
+        await sendFcmAll("🗳️ New Poll — Vote Now!", poll.question || "A new poll is waiting for your vote", scopeKey, env);
+        await setWatcherState(db, stateKey, pollId);
+      }
+    }
+
+    // 2. Quick Links Watcher
+    const links = Array.isArray(rtdb.quickLinks) ? rtdb.quickLinks : [];
+    const qlKey = `quicklinks:${scopeKey}`;
+    const prevQl = await getWatcherState(db, qlKey);
+    if (prevQl === null) {
+      await setWatcherState(db, qlKey, links.length);
+    } else if (links.length > parseInt(prevQl, 10)) {
+      const newest = links[links.length - 1] || {};
+      await sendFcmAll("🔗 New Link Added", newest.title || "A new link is now available", scopeKey, env);
+      await setWatcherState(db, qlKey, links.length);
+    } else if (links.length !== parseInt(prevQl, 10)) {
+      await setWatcherState(db, qlKey, links.length);
+    }
+
+    // 3. Notifications (recentUpdates) Watcher
+    const updates = Array.isArray(rtdb.recentUpdates) ? rtdb.recentUpdates : [];
+    if (updates.length > 0) {
+      const newest = updates[0];
+      const ts = Number(newest.timestamp || 0);
+      const notifKey = `notif:${scopeKey}`;
+      const prevNotif = await getWatcherState(db, notifKey);
+      if (prevNotif === null) {
+        await setWatcherState(db, notifKey, ts || nowMs);
+      } else if (ts > Number(prevNotif)) {
+        await sendFcmAll(
+          `📢 ${newest.doctor || ""} — ${newest.subject || ""}`,
+          newest.message || "اشعار جديد",
+          scopeKey,
+          env
+        );
+        await setWatcherState(db, notifKey, ts);
+      }
+    }
+
+    // 4. Broadcast Watcher
+    const broadcast = rtdb.generalBroadcast || {};
+    const bcKey = `broadcast:${scopeKey}`;
+    const bcTs = Number(broadcast.timestamp || 0);
+    const prevBc = await getWatcherState(db, bcKey);
+    if (prevBc === null) {
+      await setWatcherState(db, bcKey, bcTs);
+    } else if (broadcast.active && bcTs > Number(prevBc)) {
+      await sendFcmAll(`📣 ${broadcast.title || "اعلان جديد"}`, broadcast.body || "", scopeKey, env);
+      await setWatcherState(db, bcKey, bcTs);
+    }
+
+    // 5. Schedules Watcher
+    const schedules = Array.isArray(rtdb.schedules) ? rtdb.schedules : [];
+    let schedChanged = false;
+    for (const sched of schedules) {
+      if (!sched.active || sched.day !== currentDay || !sched.time) continue;
+      const [h, m] = String(sched.time).split(":").map(Number);
+      if (Number.isNaN(h) || Number.isNaN(m)) continue;
+      if (Math.abs(nowTotalMin - (h * 60 + m)) > 2) continue;
+
+      const lastTrig = Number(sched.lastTriggered || 0);
+      if (lastTrig) {
+        const lastCairo = new Date(lastTrig + 2 * 3600 * 1000);
+        const lastDate = lastCairo.toISOString().slice(0, 10);
+        const lastHHMM = `${String(lastCairo.getUTCHours()).padStart(2, "0")}:${String(lastCairo.getUTCMinutes()).padStart(2, "0")}`;
+        if (lastDate === currentDateStr && lastHHMM === currentHHMM) continue;
+      }
+
+      await sendFcmAll(
+        `🔔 Reminder — ${sched.doctor || ""} (${sched.subject || ""})`,
+        sched.message || "",
+        scopeKey,
+        env
+      );
+      sched.lastTriggered = nowMs;
+      schedChanged = true;
+    }
+
+    if (schedChanged) {
+      rtdb.schedules = schedules;
+      await fetch(`${scopedDbBase(scopeKey, env)}/.json`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: JSON.stringify(rtdb) }),
+      }).catch(() => {});
+    }
+  }
+}
+
+// ==========================================
+// 7. Server-Side Email OTP Helpers
+// ==========================================
+async function ensureOtpTable(db) {
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS otp_codes (
+      email TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    )`
+  ).run();
+}
+
+function generateSixDigitOtp() {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(100000 + (arr[0] % 900000));
+}
+
+async function sendOtpEmailServerSide(toEmail, code, env) {
+  const subject = "ORVIX EDU - University Email Verification Code";
+  const textBody = `Your ORVIX EDU verification code is: ${code}\n\nThis code expires in 10 minutes. Do not share it with anyone.`;
+  const htmlBody = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#0b1220;color:#f8fafc;border-radius:12px;"><h2 style="color:#93c5fd;margin-top:0;">ORVIX EDU</h2><p>Your Faculty of Engineering - Shoubra verification code is:</p><div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#ffffff;background:#111a2e;padding:16px;text-align:center;border-radius:8px;margin:16px 0;">${code}</div><p style="color:#94a3b8;font-size:12px;">This code expires in 10 minutes.</p></div>`;
+
+  // 1. Resend API if configured
+  if (env.RESEND_API_KEY) {
+    const resp = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: env.OTP_FROM_EMAIL || "ORVIX EDU <onboarding@resend.dev>",
+        to: [toEmail],
+        subject,
+        html: htmlBody,
+        text: textBody,
+      }),
+    });
+    if (resp.ok) return { ok: true, provider: "resend" };
+  }
+
+  // 2. Brevo API if configured
+  if (env.BREVO_API_KEY) {
+    const resp = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": env.BREVO_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: "ORVIX EDU", email: env.OTP_FROM_EMAIL || "noreply@orvix.edu" },
+        to: [{ email: toEmail }],
+        subject,
+        htmlContent: htmlBody,
+        textContent: textBody,
+      }),
+    });
+    if (resp.ok) return { ok: true, provider: "brevo" };
+  }
+
+  // 3. Custom Webhook (e.g. Google Apps Script / Power Automate relay) if configured
+  if (env.OTP_WEBHOOK_URL) {
+    const resp = await fetch(env.OTP_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to: toEmail, subject, text: textBody, html: htmlBody, code }),
+    });
+    if (resp.ok) return { ok: true, provider: "webhook" };
+  }
+
+  // 4. Gmail API via existing Google OAuth refresh token (if gmail.send scope is granted)
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REFRESH_TOKEN) {
+    try {
+      const accessToken = await getDriveAccessToken(env);
+      const rawMime = [
+        `To: ${toEmail}`,
+        `Subject: ${subject}`,
+        "MIME-Version: 1.0",
+        'Content-Type: text/html; charset="UTF-8"',
+        "",
+        htmlBody,
+      ].join("\r\n");
+      const encoded = btoa(unescape(encodeURIComponent(rawMime)))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+      const gResp = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ raw: encoded }),
+      });
+      if (gResp.ok) return { ok: true, provider: "gmail" };
+    } catch {}
+  }
+
+  return { ok: false, error: "Email delivery service is not configured on the server" };
+}
+
+async function handleSendOtp(request, env) {
+  const data = await request.json().catch(() => ({}));
+  const email = String(data.email || "").trim().toLowerCase();
+  if (!/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
+    return jsonResponse(request, { ok: false, error: "Valid @feng.bu.edu.eg email is required" }, 400);
+  }
+  const db = env.CHAT_DB;
+  if (!db) return jsonResponse(request, { ok: false, error: "Database unavailable" }, 500);
+  await ensureOtpTable(db);
+
+  const code = generateSixDigitOtp();
+  const now = Date.now();
+  const expiresAt = now + 10 * 60 * 1000;
+
+  await db.prepare(
+    `INSERT INTO otp_codes(email, code, expires_at, attempts, created_at)
+     VALUES(?, ?, ?, 0, ?)
+     ON CONFLICT(email) DO UPDATE SET code=excluded.code, expires_at=excluded.expires_at, attempts=0, created_at=excluded.created_at`
+  ).bind(email, code, expiresAt, now).run();
+
+  const mailRes = await sendOtpEmailServerSide(email, code, env);
+  if (!mailRes.ok) {
+    return jsonResponse(request, { ok: false, error: mailRes.error }, 503);
+  }
+  // Never return the OTP in the response
+  return jsonResponse(request, { ok: true, message: "Verification code sent to your university email." });
+}
+
+async function handleVerifyOtp(request, env) {
+  const data = await request.json().catch(() => ({}));
+  const email = String(data.email || "").trim().toLowerCase();
+  const code = String(data.code || "").replace(/\s+/g, "").trim();
+  if (!email || !code) {
+    return jsonResponse(request, { ok: false, error: "Email and code are required" }, 400);
+  }
+  const db = env.CHAT_DB;
+  if (!db) return jsonResponse(request, { ok: false, error: "Database unavailable" }, 500);
+  await ensureOtpTable(db);
+
+  const row = await db.prepare("SELECT code, expires_at, attempts FROM otp_codes WHERE email=?").bind(email).first();
+  if (!row) {
+    return jsonResponse(request, { ok: false, error: "No verification code found. Please request a new code." }, 400);
+  }
+  if (Date.now() > Number(row.expires_at)) {
+    await db.prepare("DELETE FROM otp_codes WHERE email=?").bind(email).run();
+    return jsonResponse(request, { ok: false, error: "Verification code expired. Please request a new code." }, 400);
+  }
+  if (Number(row.attempts) >= 5) {
+    await db.prepare("DELETE FROM otp_codes WHERE email=?").bind(email).run();
+    return jsonResponse(request, { ok: false, error: "Too many attempts. Please request a new code." }, 429);
+  }
+  if (String(row.code) !== code) {
+    await db.prepare("UPDATE otp_codes SET attempts = attempts + 1 WHERE email=?").bind(email).run();
+    return jsonResponse(request, { ok: false, error: "Incorrect verification code." }, 400);
+  }
+
+  await db.prepare("DELETE FROM otp_codes WHERE email=?").bind(email).run();
+  return jsonResponse(request, { ok: true, verified: true });
+}
+
+// ==========================================
+// 8. Worker Entrypoint
+// ==========================================
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname;
+
+      if (path === "/health" && request.method === "GET") {
+        return jsonResponse(request, { status: "ok", service: "UniBot Worker API" });
+      }
+      if (path === "/send-otp" && request.method === "POST") {
+        return await handleSendOtp(request, env);
+      }
+      if (path === "/verify-otp" && request.method === "POST") {
+        return await handleVerifyOtp(request, env);
+      }
+      if (path === "/debug/tokens" && request.method === "GET") {
+        return await handleDebugTokens(request, env);
+      }
+      if (path === "/send-notification" && request.method === "POST") {
+        return await handleSendNotification(request, env);
+      }
+      if (path === "/upload-file" && request.method === "POST") {
+        return await handleUploadFile(request, env);
+      }
+      if (path === "/transcribe" && request.method === "POST") {
+        return await handleTranscribe(request, env);
+      }
+      if (path === "/summarize" && request.method === "POST") {
+        return await handleSummarize(request, env);
+      }
+      if (path === "/chat" && request.method === "POST") {
+        return await handleAiChat(request, env);
+      }
+      if (path.startsWith("/chat/")) {
+        return await handleChatRoutes(request, url, env);
+      }
+
+      return jsonResponse(request, { error: "Not found" }, 404);
+    } catch (err) {
+      return jsonResponse(request, { error: err?.message || String(err) }, 500);
+    }
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runScheduledWatchers(env));
+  },
+};

@@ -1,0 +1,16 @@
+name = "orvix-unibot-api"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+[vars]
+FIREBASE_DB_URL = "https://libirary-b2424-default-rtdb.firebaseio.com"
+DEFAULT_SCOPE_KEY = "ميكانيكا__second__term2"
+DRIVE_FOLDER_ID = "1T0MwUb-dc3UN3hMjrio1GVT6lm1mQl4Q"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "CHAT_DB"
+database_name = "orvix-chat-db"
+database_id = "330434f0-c440-4065-8fb5-e7972ad54c62"

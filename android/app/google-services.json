@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "371129360013",
+    "project_id": "libirary-b2424",
+    "storage_bucket": "libirary-b2424.firebasestorage.app",
+    "firebase_url": "https://libirary-b2424-default-rtdb.firebaseio.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:371129360013:android:377ef70759204018a60cc4",
+        "android_client_info": {
+          "package_name": "com.allforone.unibot"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBUzcbZDAFS3rhjcp2-maEiSTmuBmUlGPQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
