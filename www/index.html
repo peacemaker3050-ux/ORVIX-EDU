@@ -10326,7 +10326,7 @@ window.enableNotifications = async function () {
                     ...(Array.isArray(cloudData?.admins) ? cloudData.admins : []),
                     ...(Array.isArray(cfgNode.admins) ? cfgNode.admins : [])
                 ];
-                if (mergedAdmins.length) CONFIG.admins = mergedAdmins;
+                CONFIG.admins = mergedAdmins;
                 const decodedSubjectAdmins = {};
                 const mergeSubMap = (m) => {
                     if (!m || typeof m !== 'object') return;
