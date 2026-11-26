@@ -8327,7 +8327,8 @@
                 else { errEl.textContent = ''; errEl.style.display = 'none'; }
             };
             setLoginErr('');
-            if (!/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
+            const isOwnerEmail = email === OWNER_EMAIL.toLowerCase();
+            if (!isOwnerEmail && !/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
                 setLoginErr('Please enter a valid @feng.bu.edu.eg email.');
                 return;
             }
@@ -8353,6 +8354,7 @@
                     department: data.department || '',
                     program: data.program || '',
                     year: data.year || '',
+                    role: data.role || (isOwnerEmail ? 'admin' : ''),
                     photo: '',
                     verified: true,
                     scope: data.scope || APP_SCOPE
@@ -10561,6 +10563,8 @@ window.enableNotifications = async function () {
         }
 
         function hasAdminAccess() {
+            const activeUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+            if (activeUser && String(activeUser.role || '').trim().toLowerCase() === 'admin') return true;
             const email = getCurrentAccountEmail();
             if (!email) return false;
             if (email === OWNER_EMAIL.toLowerCase()) return true;
@@ -11475,17 +11479,6 @@ window.enableNotifications = async function () {
                 out.push({ number: String(r[idxNum] || '').trim(), code: String(r[idxCode] || '').trim(), password: String(r[idxPass] || '').trim() });
             }
             return out;
-        }
-        function gtDownloadCsvFile(filename, textContent) {
-            const blob = new Blob([textContent], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
         }
         window.gtDownloadAuthTemplate = function () {
             const csv = [
