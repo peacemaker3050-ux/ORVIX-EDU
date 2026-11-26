@@ -7142,26 +7142,18 @@
                             <option value="'El Messiri', cursive">El Messiri</option>
                         </select></div>
                 </div>
-                <div class="admin-section-title">Appearance & Messages</div>
-                <div class="form-group"><label class="form-label">Bot Name</label><input type="text" id="admin-bot-name"
-                        class="form-input"></div>
-                <div class="form-group"><label class="form-label">Status</label><input type="text" id="admin-bot-status"
-                        class="form-input"></div>
-                <div class="form-group"><label class="form-label">Bot Icon (Upload Image)</label><input type="file"
+                <div class="admin-section-title">Scope Branding &amp; Info</div>
+                <div class="form-group"><label class="form-label">Scope Display Name</label><input type="text" id="admin-bot-name"
+                        class="form-input" placeholder="e.g. Mechanical Engineering - Year 2"></div>
+                <div class="form-group"><label class="form-label">Status Text</label><input type="text" id="admin-bot-status"
+                        class="form-input" placeholder="e.g. Online"></div>
+                <div class="form-group"><label class="form-label">Scope Icon</label><input type="file"
                         id="admin-icon-upload" accept="image/*"
                         style="color: #aaa; font-size: 12px; background: rgba(0,0,0,0.2); padding: 5px;"><button
                         class="btn-sm btn-del" id="admin-icon-remove" onclick="window.removeBotIcon()"
                         style="display:inline-block; width:auto; margin-top:8px;">Remove Icon</button></div>
                 <div class="form-group"><label class="form-label">Welcome Message</label><textarea
-                        id="admin-msg-welcome" class="form-textarea"></textarea></div>
-                <div class="form-group"><label class="form-label">Subject Select Text</label><textarea
-                        id="admin-msg-subject" class="form-textarea"></textarea></div>
-                <div class="form-group"><label class="form-label">Doctor Select Text</label><textarea
-                        id="admin-msg-doctor" class="form-textarea"></textarea></div>
-                <div class="form-group"><label class="form-label">Category List Text</label><textarea
-                        id="admin-msg-category" class="form-textarea"></textarea></div>
-                <div class="form-group"><label class="form-label">Back Texts</label><textarea id="admin-msg-backs"
-                        class="form-textarea" placeholder="Back Subject | Back Doctor | Back Main"></textarea></div>
+                        id="admin-msg-welcome" class="form-textarea" placeholder="Write a clean welcome message for students in this scope..."></textarea></div>
                 <div id="owner-admin-section" style="display: none;">
                     <div class="admin-section-title" style="color: #fbbf24;">Manage Admins (Owner Only)</div>
                     <div class="form-group"><label class="form-label">Add Admin (Email)</label>
@@ -10419,7 +10411,43 @@ window.enableNotifications = async function () {
             }
         }
         function saveConfigToBin(newConfig) {
-            if (!newConfig.admins && CONFIG.admins) newConfig.admins = CONFIG.admins; const btnSave = document.querySelector('.btn-save'); const originalText = btnSave ? btnSave.innerText : "Saving..."; if (btnSave) btnSave.innerText = "Saving..."; const doSave = async () => { try { let url = `${FIREBASE_DB_URL}/.json`; const user = auth ? auth.currentUser : null; if (user) { const idToken = await user.getIdToken(true); url = `${FIREBASE_DB_URL}/.json?auth=${idToken}`; } const res = await fetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: JSON.stringify(newConfig) }) }); if (!res.ok) { const errData = await res.json(); throw new Error(errData.message || "Save failed"); } showToast("✅ Saved Successfully", "success"); database = newConfig.database; CONFIG.database = newConfig.database; saveToLocalStorage(newConfig); if (btnSave) btnSave.innerText = originalText; initSearchEngine(); checkNewFilesAndNotify(); } catch (err) { showToast("❌ Error: " + err.message, "error"); if (btnSave) btnSave.innerText = originalText; } }; doSave();
+            if (!newConfig.admins && CONFIG.admins) newConfig.admins = CONFIG.admins;
+            if (!newConfig.subjectAdmins && CONFIG.subjectAdmins) newConfig.subjectAdmins = CONFIG.subjectAdmins;
+            const btnSave = document.querySelector('#tab-settings .btn-save');
+            const originalText = btnSave ? btnSave.innerText : "Save Settings";
+            if (btnSave) btnSave.innerText = "Saving...";
+            const doSave = async () => {
+                try {
+                    const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+                    let idToken = '';
+                    const user = auth ? auth.currentUser : null;
+                    if (user) { try { idToken = await user.getIdToken(true); } catch (e) {} }
+                    const activeUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+                    const res = await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/admin/config', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            scopeKey,
+                            idToken,
+                            adminEmail: activeUser?.email || '',
+                            adminPassword: activeUser?.password || '',
+                            config: newConfig
+                        })
+                    });
+                    const resData = await res.json().catch(() => ({}));
+                    if (!res.ok || !resData.ok) throw new Error(resData.error || "Save failed");
+                    database = newConfig.database;
+                    CONFIG.database = newConfig.database;
+                    saveToLocalStorage(newConfig);
+                    if (btnSave) btnSave.innerText = originalText;
+                    initSearchEngine();
+                    checkNewFilesAndNotify();
+                } catch (err) {
+                    console.error('[saveConfigToBin]', err);
+                    if (btnSave) btnSave.innerText = originalText;
+                }
+            };
+            doSave();
         }
         function updateOnlineStatus(isOnline) {
             const dot = document.getElementById('connection-dot');
@@ -10521,12 +10549,13 @@ window.enableNotifications = async function () {
             document.getElementById('admin-icon-remove').style.display = CONFIG.botImage ? 'inline-block' : 'none';
             document.getElementById('admin-bg-url').value = (CONFIG.bgImage && !CONFIG.bgImage.startsWith('data:')) ? CONFIG.bgImage : "";
             document.getElementById('admin-bg-remove').style.display = (CONFIG.bgImage && CONFIG.bgImage.startsWith('data:')) ? 'inline-block' : 'none';
-            document.getElementById('admin-msg-welcome').value = CONFIG.welcomeMessage;
-            document.getElementById('admin-msg-subject').value = CONFIG.subjectPrompt;
-            document.getElementById('admin-msg-doctor').value = CONFIG.doctorPrompt;
-            document.getElementById('admin-msg-category').value = CONFIG.categoryPrompt;
-            const backs = [CONFIG.backSubject, CONFIG.backDoctor, CONFIG.backMain];
-            document.getElementById('admin-msg-backs').value = backs.join(' | ');
+            const plainWelcome = String(CONFIG.welcomeMessage || '')
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<[^>]+>/g, '')
+                .replace(/\{botName\}/g, CONFIG.botName || '')
+                .replace(/\{name\}/g, '')
+                .trim();
+            document.getElementById('admin-msg-welcome').value = plainWelcome;
 
             const isOwner = isOwnerUser();
             const isScopeAdmin = isScopeAdminUser();
@@ -10579,7 +10608,27 @@ window.enableNotifications = async function () {
                 if (index === 10 && typeof window.admInitManagement === 'function') window.admInitManagement();
             }, duration);
         };
-        window.saveAdminSettings = function () { const backsArr = document.getElementById('admin-msg-backs').value.split('|').map(s => s.trim()); const newConfig = { botName: document.getElementById('admin-bot-name').value.trim() || defaultConfig.botName, botText: document.getElementById('admin-bot-status').value.trim() || defaultConfig.botStatus, botImage: CONFIG.botImage, bgImage: CONFIG.bgImage, welcomeMessage: document.getElementById('admin-msg-welcome').value, subjectPrompt: document.getElementById('admin-msg-subject').value, doctorPrompt: document.getElementById('admin-msg-doctor').value, categoryPrompt: document.getElementById('admin-msg-category').value, backSubject: backsArr[0] || CONFIG.backSubject, backDoctor: backsArr[1] || CONFIG.backDoctor, backMain: backsArr[2] || CONFIG.backMain, admins: CONFIG.admins || [], generalBroadcast: CONFIG.generalBroadcast, latestNotificationUpdate: CONFIG.latestNotificationUpdate, recentUpdates: CONFIG.recentUpdates, database: database, englishFont: document.getElementById('select-en-font').value, arabicFont: document.getElementById('select-ar-font').value, appName: CONFIG.appName, appIcon: CONFIG.appIcon, appVersion: CONFIG.appVersion, themeColor: document.getElementById('color-primary-input').value, botMsgColor: document.getElementById('color-bot-input').value }; CONFIG = { ...CONFIG, ...newConfig }; applyConfig(CONFIG); saveConfigToBin(newConfig); }
+        window.saveAdminSettings = function () {
+            const newConfig = {
+                ...CONFIG,
+                botName: document.getElementById('admin-bot-name').value.trim() || defaultConfig.botName,
+                botStatus: document.getElementById('admin-bot-status').value.trim() || defaultConfig.botStatus,
+                botText: document.getElementById('admin-bot-status').value.trim() || defaultConfig.botStatus,
+                botImage: CONFIG.botImage,
+                bgImage: CONFIG.bgImage,
+                welcomeMessage: document.getElementById('admin-msg-welcome').value.trim(),
+                admins: CONFIG.admins || [],
+                subjectAdmins: CONFIG.subjectAdmins || {},
+                database: database,
+                englishFont: document.getElementById('select-en-font').value,
+                arabicFont: document.getElementById('select-ar-font').value,
+                themeColor: document.getElementById('color-primary-input').value,
+                botMsgColor: document.getElementById('color-bot-input').value
+            };
+            CONFIG = { ...CONFIG, ...newConfig };
+            applyConfig(CONFIG);
+            saveConfigToBin(newConfig);
+        };
         function renderAdminList() {
             const container = document.getElementById('admin-list-container');
             container.innerHTML = '';
@@ -10632,7 +10681,13 @@ window.enableNotifications = async function () {
             const CHAT_BASE = 'https://orvix-unibot-api.love0live0life0alone.workers.dev';
             try {
                 const scopeKey = typeof buildScopeKey === 'function' && typeof APP_SCOPE !== 'undefined' ? buildScopeKey(APP_SCOPE) : '';
-                const r = await fetch(`${CHAT_BASE}/chat/members?scopeKey=${encodeURIComponent(scopeKey)}&idToken=${encodeURIComponent(idToken)}`);
+                const activeUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+                const r = await fetch(`${CHAT_BASE}/chat/members?scopeKey=${encodeURIComponent(scopeKey)}&idToken=${encodeURIComponent(idToken)}`, {
+                    headers: {
+                        'X-Admin-Email': activeUser?.email || '',
+                        'X-Admin-Password': activeUser?.password || ''
+                    }
+                });
                 if (!r.ok) { container.innerHTML = '<div style="color:#ef4444;">Failed to load</div>'; return; }
                 const data = await r.json();
                 const members = data.members || [];

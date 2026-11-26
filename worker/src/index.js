@@ -30,7 +30,7 @@ function corsHeaders(request) {
   return {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key, X-Admin-Email, X-Admin-Password",
     "Access-Control-Allow-Credentials": "true",
   };
 }
@@ -403,6 +403,47 @@ async function getRtdbAccessToken(env) {
   }
   _rtdbTokenCache = { token: data.access_token, expiresAt: now + 50 * 60 * 1000 };
   return data.access_token;
+}
+
+async function handleAdminConfigSave(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(body.scopeKey, env);
+  const perm = await getCallerPermission(request, body, scopeKey, env);
+  if (!perm.allowed) {
+    return jsonResponse(request, { error: "Admin permission required" }, 403);
+  }
+  const incoming = body.config && typeof body.config === "object" ? body.config : null;
+  if (!incoming) {
+    return jsonResponse(request, { error: "Missing config payload" }, 400);
+  }
+  const existing = await getDatabase(scopeKey, env);
+  let merged = { ...existing, ...incoming };
+  if (perm.tier === "subject") {
+    const nextDb = { ...(existing.database || {}) };
+    const inDb = incoming.database && typeof incoming.database === "object" ? incoming.database : {};
+    for (const sub of perm.subjects) {
+      if (Object.prototype.hasOwnProperty.call(inDb, sub)) {
+        nextDb[sub] = inDb[sub];
+      }
+    }
+    merged = { ...existing, database: nextDb };
+  } else {
+    merged.admins = Array.isArray(existing.admins) ? existing.admins : (Array.isArray(incoming.admins) ? incoming.admins : []);
+    merged.subjectAdmins = (existing.subjectAdmins && typeof existing.subjectAdmins === "object")
+      ? existing.subjectAdmins
+      : (incoming.subjectAdmins || {});
+  }
+  const dbToken = await getRtdbAccessToken(env);
+  const patchResp = await fetch(`${scopedDbBase(scopeKey, env)}/.json?access_token=${encodeURIComponent(dbToken)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ data: JSON.stringify(merged) }),
+  });
+  if (!patchResp.ok) {
+    const errTxt = await patchResp.text();
+    return jsonResponse(request, { error: `RTDB write failed: ${errTxt}` }, 500);
+  }
+  return jsonResponse(request, { ok: true, scopeKey });
 }
 
 async function handleAdminPermissions(request, env) {
@@ -1171,9 +1212,8 @@ async function handleChatRoutes(request, url, env) {
   if (path === "/chat/members" && request.method === "GET") {
     const scopeKey = normalizeScopeKey(url.searchParams.get("scopeKey"), env);
     const idToken = String(url.searchParams.get("idToken") || "").trim();
-    if (!idToken) return jsonResponse(request, { error: "auth required" }, 401);
-    const decoded = await verifyFirebaseIdToken(idToken, env);
-    if (!decoded?.email || !(await isScopeAdmin(scopeKey, decoded.email, env))) {
+    const perm = await getCallerPermission(request, { idToken }, scopeKey, env);
+    if (!perm.allowed || (perm.tier !== "owner" && perm.tier !== "scope")) {
       return jsonResponse(request, { error: "admin only" }, 403);
     }
     const { results = [] } = await db
@@ -1530,6 +1570,9 @@ export default {
       }
       if (path === "/admin/permissions" && request.method === "POST") {
         return await handleAdminPermissions(request, env);
+      }
+      if (path === "/admin/config" && request.method === "POST") {
+        return await handleAdminConfigSave(request, env);
       }
       if (path === "/send-notification" && request.method === "POST") {
         return await handleSendNotification(request, env);
