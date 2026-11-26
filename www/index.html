@@ -9464,7 +9464,9 @@
                     const btn = document.createElement('button');
                     btn.className = 'home-split-item';
                     const childCount = Array.isArray(folder.children) ? folder.children.length : 0;
-                    btn.innerHTML = `<span class="home-split-item-label">📂 ${escapeHtmlText(folder.name)}</span><span style="font-size:10.5px;opacity:0.65;">${childCount}</span>`;
+                    const isNotifFolder = folder.id === 'def_notif' || /notifications/i.test(folder.name || '');
+                    const cleanFolderName = String(folder.name || '').replace(/🔔\s*/g, '').trim();
+                    btn.innerHTML = `<span class="home-split-item-label">${isNotifFolder ? '' : '📂 '}${escapeHtmlText(cleanFolderName)}</span><span style="font-size:10.5px;opacity:0.65;">${childCount}</span>`;
                     btn.onclick = () => window.selectHomeSection(folder.name);
                     secList.appendChild(btn);
                 });
@@ -9489,7 +9491,7 @@
             } else {
                 files.forEach(item => {
                     const isNotif = item.type === 'notif' || (item.link && item.link.startsWith('content:'));
-                    const icon = isNotif ? `<span style="font-size:11px;font-weight:800;color:#fbbf24;">MSG</span>` : getHomeFileIcon(item.name);
+                    const icon = isNotif ? '' : getHomeFileIcon(item.name);
                     const driveId = window.OrvixOfflineManager ? window.OrvixOfflineManager.extractDriveId(item.link) : null;
                     const isCached = !isNotif && cachedReg.some(r => (driveId && r.driveId === driveId) || (item.name && r.name === item.name));
 
@@ -9497,15 +9499,15 @@
                     card.className = 'home-file-card';
                     card.onclick = () => handleFileClick(item);
 
-                    const dotClass = isNotif ? 'notif' : (isCached ? 'offline' : '');
+                    const dotClass = isCached ? 'offline' : '';
 
-                    card.innerHTML = `
-                        <div class="home-file-icon">${icon}</div>
+                    card.innerHTML = isNotif
+                        ? `<div class="home-file-info"><div class="home-file-name">${escapeHtmlText(item.name)}</div></div>`
+                        : `<div class="home-file-icon">${icon}</div>
                         <span class="home-file-status-dot ${dotClass}"></span>
                         <div class="home-file-info">
                             <div class="home-file-name">${escapeHtmlText(item.name)}</div>
-                        </div>
-                    `;
+                        </div>`;
 
                     if (!isNotif && item.link && item.link !== '#') {
                         const starEl = document.createElement('div');
@@ -10397,7 +10399,8 @@
             const isNotification = fileObj.type === "notif" || (fileObj.link && fileObj.link.startsWith("content:"));
             if (isNotification) {
                 const actualMsg = fileObj.type === "notif" ? fileObj.name : fileObj.link.replace("content:", "");
-                showConfirmModal("📢 رسالة / إشعار", actualMsg, () => {});
+                const isAr = typeof currentLang !== 'undefined' && currentLang === 'ar';
+                showConfirmModal(isAr ? "إشعار" : "Notification", actualMsg, () => {});
             } else {
                 if (!fileObj.link || fileObj.link.startsWith("javascript:") || fileObj.link === "#") {
                     showToast("⚠️ الملف غير متوفر حالياً", "error");
