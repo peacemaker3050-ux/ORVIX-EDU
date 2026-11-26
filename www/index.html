@@ -7542,11 +7542,11 @@
         function mapScopeDepartmentToKey(depName) {
             const raw = String(depName || '').trim().toLowerCase();
             if (raw.includes('اعدادي') || raw.includes('basic engineering')) return 'اعدادي';
-            if (raw.includes('ميكانيك') || raw.includes('mechanical') || raw.includes('power') || raw.includes('انتاج') || raw.includes('ميكاترونكس') || raw.includes('سيارات')) return 'ميكانيكا';
             if (raw.includes('كهرب') || raw.includes('electrical')) return 'كهرباء';
+            if (raw.includes('ميكانيك') || raw.includes('mechanical') || raw.includes('قوى ميكانيكية') || raw.includes('power') || raw.includes('انتاج') || raw.includes('ميكاترونكس') || raw.includes('سيارات')) return 'ميكانيكا';
             if (raw.includes('اتصال') || raw.includes('حاسبات') || raw.includes('communications') || raw.includes('computer')) return 'اتصالات';
             if (raw.includes('عمار') || raw.includes('architectural')) return 'عمارة';
-            if (raw.includes('مدن') || raw.includes('civil') || raw.includes('تشييد') || raw.includes('مساح') || raw.includes('بنية')) return 'مدني';
+            if (raw.includes('مدن') || raw.includes('civil') || raw.includes('تشييد') || raw.includes('مساح') || raw.includes('بنية') || raw.includes('geomatics')) return 'مدني';
             return 'ميكانيكا';
         }
 
