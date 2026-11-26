@@ -7082,6 +7082,7 @@
             <div class="nav-item" id="nav-7" onclick="window.switchAdminTab(7)"><span>Links</span></div>
             <div class="nav-item" id="nav-8" onclick="window.switchAdminTab(8)"><span>Ops</span></div>
             <div class="nav-item" id="nav-9" onclick="window.switchAdminTab(9)"><span>Chat</span></div>
+            <div class="nav-item" id="nav-10" onclick="window.switchAdminTab(10)" style="display:none;"><span>Admins</span></div>
         </div>
         <div class="admin-content-wrapper">
             <div id="tab-settings" class="tab-content active">
@@ -7489,6 +7490,32 @@
                     style="background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%); box-shadow: 0 4px 15px rgba(168, 85, 247, 0.3);"
                     onclick="window.saveAppManifest()">Update App Settings</button>
             </div>
+            <div id="tab-admins" class="tab-content">
+                <div class="admin-section-title" style="color: #fbbf24;">Admin Management (Owner Only)</div>
+                <div class="form-group">
+                    <label class="form-label">Select Scope</label>
+                    <select id="adm-scope-select" class="form-select" onchange="window.admOnScopeChange()"></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Admin Email</label>
+                    <input type="email" id="adm-email-input" class="form-input" placeholder="student@feng.bu.edu.eg" style="direction:ltr;">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Permission Level</label>
+                    <select id="adm-level-select" class="form-select" onchange="window.admOnLevelChange()">
+                        <option value="scope">Whole Scope Admin (All Subjects &amp; Tools)</option>
+                        <option value="subject">Subject Admin (Specific Subject(s) Only)</option>
+                    </select>
+                </div>
+                <div class="form-group" id="adm-subjects-wrap" style="display:none;">
+                    <label class="form-label">Allowed Subjects</label>
+                    <div id="adm-subjects-boxes" style="display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;padding:8px;border-radius:10px;background:rgba(0,0,0,0.2);border:1px solid rgba(148,163,184,0.16);"></div>
+                </div>
+                <div id="adm-status-msg" style="display:none;font-size:12px;font-weight:600;margin-bottom:10px;"></div>
+                <button class="btn-save" onclick="window.admSaveAdmin()">Save Admin Permission</button>
+                <div class="admin-section-title" style="margin-top:18px;">Current Admins in Scope</div>
+                <div class="data-list" id="adm-current-list"></div>
+            </div>
         </div>
     </div>
 
@@ -7496,13 +7523,14 @@
         const DEFAULT_BG_URL = "https://raw.githubusercontent.com/peacemaker3050-ux/2ndMec/main/110.jpeg";
         const FIREBASE_DB_ROOT_URL = "https://libirary-b2424-default-rtdb.firebaseio.com";
         const firebaseConfig = { apiKey: "AIzaSyBUzcbZDAFS3rhjcp2-maEiSTmuBmUlGPQ", authDomain: "libirary-b2424.firebaseapp.com", projectId: "libirary-b2424", storageBucket: "libirary-b2424.firebasestorage.app", messagingSenderId: "371129360013", appId: "1:371129360013:web:377ef70759204018a60cc4" };
-        const OWNER_EMAIL = "peacemaker3050@gmail.com";
+        const OWNER_EMAILS = ["peacemaker3050@gmail.com", "hamdy447702@feng.bu.edu.eg"];
+        const OWNER_EMAIL = OWNER_EMAILS[0];
         FIREBASE_DB_URL = FIREBASE_DB_ROOT_URL;
         // VAPID KEY FOR FCM PUSH NOTIFICATIONS
         const VAPID_KEY = "BCmmvd3JEj26OLT_bEl986rldLpJiSPjAzjBsRaVN-OO5RCj_dcLXexMobA4K9Y9-3Zrv4Tc2s1H9uakLoIEf0Y";
 
         const defaultDatabase = { "Physics": { "doctors": ["Dr. Ahmed"], "Dr. Ahmed": { "root": [{ "id": "f1", "name": "📚 Lectures", "type": "folder", "children": [] }, { "id": "f2", "name": "🔔 Notifications", "type": "folder", "children": [] }] } }, "Chemistry": { "doctors": [], "root": [] }, "Mathematics": { "doctors": [], "root": [] } };
-        const defaultConfig = { botName: "University Library", botStatus: "Online", botIcon: "🎓", botImage: "", bgImage: "", typingSpeed: 600, admins: [], latestNotificationUpdate: 0, recentUpdates: [], generalBroadcast: { active: false, title: "", body: "", timestamp: 0 }, englishFont: "'Inter', sans-serif", arabicFont: "'Cairo', sans-serif", appName: "UniBot Pro", appIcon: "", appVersion: 1, themeColor: "#3b82f6", botMsgColor: "#ffffff", welcomeMessage: "Welcome! 🎓<br>This is <b>{botName}</b>.<br>Please select a subject to begin.", subjectPrompt: "<b>{name}</b>\nPlease select a Doctor 👇", doctorPrompt: "<b>{name}</b>\nSelect a section 👇", categoryPrompt: "<b>{name}</b> list:", backSubject: "Back to <b>{name}</b> doctors:", backDoctor: "Back to <b>{name}</b> sections:", backMain: "Back to Main Menu.", schedules: [], activeAlerts: [], weeklyTasks: { tasks: {} }, database: defaultDatabase };
+        const defaultConfig = { botName: "University Library", botStatus: "Online", botIcon: "🎓", botImage: "", bgImage: "", typingSpeed: 600, admins: [], subjectAdmins: {}, latestNotificationUpdate: 0, recentUpdates: [], generalBroadcast: { active: false, title: "", body: "", timestamp: 0 }, englishFont: "'Inter', sans-serif", arabicFont: "'Cairo', sans-serif", appName: "UniBot Pro", appIcon: "", appVersion: 1, themeColor: "#3b82f6", botMsgColor: "#ffffff", welcomeMessage: "Welcome! 🎓<br>This is <b>{botName}</b>.<br>Please select a subject to begin.", subjectPrompt: "<b>{name}</b>\nPlease select a Doctor 👇", doctorPrompt: "<b>{name}</b>\nSelect a section 👇", categoryPrompt: "<b>{name}</b> list:", backSubject: "Back to <b>{name}</b> doctors:", backDoctor: "Back to <b>{name}</b> sections:", backMain: "Back to Main Menu.", schedules: [], activeAlerts: [], weeklyTasks: { tasks: {} }, database: defaultDatabase };
         let CONFIG = { ...defaultConfig };
         let database = CONFIG.database;
         let auth; let isAuthInitialized = false; let deferredPrompt; let refreshInterval = null; let fuseSearchEngine = null;
@@ -8352,7 +8380,7 @@
                 else { errEl.textContent = ''; errEl.style.display = 'none'; }
             };
             setLoginErr('');
-            const isOwnerEmail = email === OWNER_EMAIL.toLowerCase();
+            const isOwnerEmail = OWNER_EMAILS.includes(email);
             if (!isOwnerEmail && !/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
                 setLoginErr('Please enter a valid @feng.bu.edu.eg email.');
                 return;
@@ -10112,12 +10140,25 @@ window.enableNotifications = async function () {
         function getAdminCurrentContent() { if (adminNavStack.length === 0) return Object.keys(database); if (adminNavStack.length === 1) return database[adminNavStack[0]].doctors; const subject = adminNavStack[0]; const doctor = adminNavStack[1]; if (!database[subject][doctor].root) database[subject][doctor].root = migrateDoctorData(database[subject][doctor]); let currentList = database[subject][doctor].root; for (let i = 2; i < adminNavStack.length; i++) { const folderName = adminNavStack[i]; const folder = currentList.find(f => f.name === folderName && f.type === 'folder'); if (folder && folder.children) currentList = folder.children; else return []; } return currentList; }
         function migrateDoctorData(doctorObj) { if (doctorObj.root) return doctorObj.root; let newRoot = []; Object.keys(doctorObj).forEach(key => { if (key !== 'doctors' && key !== 'sections' && key !== 'root' && Array.isArray(doctorObj[key])) { newRoot.push({ id: 'migrated_' + Date.now(), name: key, type: 'folder', children: doctorObj[key] }); } }); if (!newRoot.find(f => f.name === "📚 Lectures")) newRoot.push({ id: 'def_lectures', name: "📚 Lectures", type: "folder", children: [] }); if (!newRoot.find(f => f.name === "🔔 Notifications")) newRoot.push({ id: 'def_notif', name: "🔔 Notifications", type: "folder", children: [] }); return newRoot; }
         function renderAdminDataView() {
-            const restrictedSubject = getAdminSubject();
+            const allowedSubjects = getAdminSubjects();
+            if (allowedSubjects && adminNavStack.length > 0 && !allowedSubjects.includes(adminNavStack[0])) {
+                adminNavStack = [];
+            }
             const pathContainer = document.getElementById('admin-data-path'); const listContainer = document.getElementById('admin-list-items'); const addTypeSelector = document.getElementById('add-type-selector'); const linkGroup = document.getElementById('file-link-input-group'); listContainer.innerHTML = ''; document.getElementById('new-item-name').value = ''; let pathHTML = `<span style="cursor:pointer; color:#60a5fa;" onclick="window.adminNavTo(-1)">Home</span>`; adminNavStack.forEach((item, idx) => { pathHTML += ` > <span style="cursor:pointer; color:#60a5fa;" onclick="window.adminNavTo(${idx})">${item}</span>`; }); pathContainer.innerHTML = pathHTML; let currentList = getAdminCurrentContent();
-            // If subject-admin and at root level, filter to their subject only
-            if (restrictedSubject && adminNavStack.length === 0) {
-                currentList = currentList.filter(s => s === restrictedSubject);
-            } if (adminNavStack.length >= 2) { addTypeSelector.style.display = 'flex'; linkGroup.style.display = adminAddType === 'file' ? 'block' : 'none'; document.getElementById('new-item-name').style.display = adminAddType === 'folder' ? 'block' : 'none'; document.getElementById('new-item-name').placeholder = 'Folder Name...'; } else { addTypeSelector.style.display = 'none'; linkGroup.style.display = 'none'; document.getElementById('new-item-name').style.display = 'block'; document.getElementById('new-item-name').placeholder = adminNavStack.length === 0 ? "Subject Name..." : adminNavStack.length === 1 ? "Doctor Name..." : "Folder Name..."; } if (!currentList || currentList.length === 0) { listContainer.innerHTML = '<div style="text-align:center; color:#64748b; padding:20px;">No items found</div>'; return; } currentList.forEach((item, index) => { const div = document.createElement('div'); div.className = 'data-item'; const nameSpan = document.createElement('div'); nameSpan.className = 'data-name'; if (adminNavStack.length >= 2) { const icon = item.type === 'folder' ? '<span class="folder-icon">📁</span>' : '<span class="file-icon">📄</span>'; nameSpan.innerHTML = `${icon} ${item.name}`; if (item.type === 'folder') { nameSpan.style.cursor = 'pointer'; nameSpan.onclick = () => { adminNavStack.push(item.name); renderAdminDataView(); }; } } else { nameSpan.innerText = item; nameSpan.onclick = () => { adminNavStack.push(item); renderAdminDataView(); }; } const actionsDiv = document.createElement('div'); actionsDiv.className = 'data-actions'; const delBtn = document.createElement('button'); delBtn.className = 'btn-sm btn-del'; delBtn.innerText = '🗑️'; delBtn.onclick = () => deleteAdminDataItem(index); actionsDiv.appendChild(delBtn); div.appendChild(nameSpan); div.appendChild(actionsDiv); listContainer.appendChild(div); });
+            if (allowedSubjects && adminNavStack.length === 0) {
+                currentList = currentList.filter(s => allowedSubjects.includes(s));
+            }
+            const uploadBtn = document.querySelector('#tab-data .btn-save');
+            if (allowedSubjects && adminNavStack.length === 0) {
+                addTypeSelector.style.display = 'none';
+                linkGroup.style.display = 'none';
+                document.getElementById('new-item-name').style.display = 'none';
+                if (uploadBtn) uploadBtn.style.display = 'none';
+            } else {
+                if (uploadBtn) uploadBtn.style.display = '';
+                if (adminNavStack.length >= 2) { addTypeSelector.style.display = 'flex'; linkGroup.style.display = adminAddType === 'file' ? 'block' : 'none'; document.getElementById('new-item-name').style.display = adminAddType === 'folder' ? 'block' : 'none'; document.getElementById('new-item-name').placeholder = 'Folder Name...'; } else { addTypeSelector.style.display = 'none'; linkGroup.style.display = 'none'; document.getElementById('new-item-name').style.display = 'block'; document.getElementById('new-item-name').placeholder = adminNavStack.length === 0 ? "Subject Name..." : adminNavStack.length === 1 ? "Doctor Name..." : "Folder Name..."; }
+            }
+            if (!currentList || currentList.length === 0) { listContainer.innerHTML = '<div style="text-align:center; color:#64748b; padding:20px;">No items found</div>'; return; } currentList.forEach((item, index) => { const div = document.createElement('div'); div.className = 'data-item'; const nameSpan = document.createElement('div'); nameSpan.className = 'data-name'; if (adminNavStack.length >= 2) { const icon = item.type === 'folder' ? '<span class="folder-icon">📁</span>' : '<span class="file-icon">📄</span>'; nameSpan.innerHTML = `${icon} ${item.name}`; if (item.type === 'folder') { nameSpan.style.cursor = 'pointer'; nameSpan.onclick = () => { adminNavStack.push(item.name); renderAdminDataView(); }; } } else { nameSpan.innerText = item; nameSpan.onclick = () => { adminNavStack.push(item); renderAdminDataView(); }; } const actionsDiv = document.createElement('div'); actionsDiv.className = 'data-actions'; if (!(allowedSubjects && adminNavStack.length === 0)) { const delBtn = document.createElement('button'); delBtn.className = 'btn-sm btn-del'; delBtn.innerText = '🗑️'; delBtn.onclick = () => deleteAdminDataItem(index); actionsDiv.appendChild(delBtn); } div.appendChild(nameSpan); div.appendChild(actionsDiv); listContainer.appendChild(div); });
         }
         window.adminNavTo = function (index) { if (index === -1) adminNavStack = []; else adminNavStack = adminNavStack.slice(0, index + 1); renderAdminDataView(); }
         window.setAddType = function (type, el) {
@@ -10130,6 +10171,10 @@ window.enableNotifications = async function () {
         document.getElementById('same-name-knob').style.left = '22px';
 
         window.addAdminDataItem = async function () {
+            const allowedSubjects = getAdminSubjects();
+            if (allowedSubjects && (adminNavStack.length === 0 || !allowedSubjects.includes(adminNavStack[0]))) {
+                return;
+            }
             const nameInput = document.getElementById('new-item-name');
             const fileInput = document.getElementById('new-item-file');
             const progressEl = document.getElementById('upload-progress');
@@ -10234,7 +10279,11 @@ window.enableNotifications = async function () {
             }
         }
 
-        function deleteAdminDataItem(index) { showConfirmModal("Confirm Delete", "Are you sure?", async (confirmed) => { if (!confirmed) return; if (adminNavStack.length === 0) { const subKeys = Object.keys(database); delete database[subKeys[index]]; } else if (adminNavStack.length === 1) { const sub = adminNavStack[0]; const docName = database[sub].doctors[index]; database[sub].doctors.splice(index, 1); delete database[sub][docName]; } else { const currentList = getAdminCurrentContent(); currentList.splice(index, 1); } saveConfigToBin(CONFIG); renderAdminDataView(); initSearchEngine(); }); }
+        function deleteAdminDataItem(index) {
+            const allowedSubjects = getAdminSubjects();
+            if (allowedSubjects && (adminNavStack.length === 0 || !allowedSubjects.includes(adminNavStack[0]))) return;
+            showConfirmModal("Confirm Delete", "Are you sure?", async (confirmed) => { if (!confirmed) return; if (adminNavStack.length === 0) { const subKeys = Object.keys(database); delete database[subKeys[index]]; } else if (adminNavStack.length === 1) { const sub = adminNavStack[0]; const docName = database[sub].doctors[index]; database[sub].doctors.splice(index, 1); delete database[sub][docName]; } else { const currentList = getAdminCurrentContent(); currentList.splice(index, 1); } saveConfigToBin(CONFIG); renderAdminDataView(); initSearchEngine(); });
+        }
         window.forceReload = function () { document.getElementById('menu-dropdown').classList.remove('active'); showConfirmModal("Force Reload", "Do you want to fully reload app?", (confirm) => { if (confirm) { localStorage.removeItem(scopedLocalKey()); const currentUrl = new URL(window.location.href); currentUrl.searchParams.set('t', Date.now()); window.location.href = currentUrl.toString(); } }); };
         function scopedLocalKey() { return 'uniBot_db_' + (APP_SCOPE ? buildScopeKey(APP_SCOPE) : 'default'); }
         function saveToLocalStorage(data) { try { localStorage.setItem(scopedLocalKey(), JSON.stringify(data)); } catch (e) { } }
@@ -10272,8 +10321,26 @@ window.enableNotifications = async function () {
                 CONFIG = { ...defaultConfig, ...(cloudData || {}) };
                 if (cloudData && cloudData.database) CONFIG.database = cloudData.database;
                 else CONFIG.database = defaultDatabase;
-                if (cloudData && Array.isArray(cloudData.admins)) CONFIG.admins = cloudData.admins;
+                const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
+                const mergedAdmins = [
+                    ...(Array.isArray(cloudData?.admins) ? cloudData.admins : []),
+                    ...(Array.isArray(cfgNode.admins) ? cfgNode.admins : [])
+                ];
+                if (mergedAdmins.length) CONFIG.admins = mergedAdmins;
+                const decodedSubjectAdmins = {};
+                const mergeSubMap = (m) => {
+                    if (!m || typeof m !== 'object') return;
+                    Object.entries(m).forEach(([k, list]) => {
+                        const emailKey = String(k || '').trim().toLowerCase().replace(/,/g, '.');
+                        if (!emailKey || !Array.isArray(list)) return;
+                        decodedSubjectAdmins[emailKey] = [...new Set([...(decodedSubjectAdmins[emailKey] || []), ...list])];
+                    });
+                };
+                mergeSubMap(cloudData?.subjectAdmins);
+                mergeSubMap(cfgNode.subjectAdmins);
+                CONFIG.subjectAdmins = decodedSubjectAdmins;
                 saveToLocalStorage(CONFIG); applyConfig(CONFIG); initSearchEngine(); checkNewFilesAndNotify();
+                if (window.updateAdminMenuVisibility) window.updateAdminMenuVisibility();
 
                 const ls = document.getElementById('loading-screen');
                 if (ls) {
@@ -10404,14 +10471,24 @@ window.enableNotifications = async function () {
             document.getElementById('admin-msg-backs').value = backs.join(' | ');
 
             const isOwner = isOwnerUser();
+            const isScopeAdmin = isScopeAdminUser();
+            const canManageScope = isOwner || isScopeAdmin;
             const canManageGrades = hasAdminAccess();
 
             document.getElementById('owner-admin-section').style.display = isOwner ? 'block' : 'none';
             document.getElementById('owner-typography-section').style.display = isOwner ? 'block' : 'none';
             document.getElementById('owner-theme-section').style.display = isOwner ? 'block' : 'none';
+            ['nav-0', 'nav-2', 'nav-6', 'nav-7', 'nav-9'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = canManageScope ? 'flex' : 'none';
+            });
+            document.getElementById('nav-1').style.display = canManageGrades ? 'flex' : 'none';
+            document.getElementById('nav-3').style.display = canManageGrades ? 'flex' : 'none';
             document.getElementById('nav-4').style.display = isOwner ? 'flex' : 'none';
             document.getElementById('nav-5').style.display = canManageGrades ? 'flex' : 'none';
             document.getElementById('nav-8').style.display = isOwner ? 'flex' : 'none';
+            const nav10 = document.getElementById('nav-10');
+            if (nav10) nav10.style.display = isOwner ? 'flex' : 'none';
 
             gtRenderAdminConfig();
             renderAdminList();
@@ -10434,13 +10511,14 @@ window.enableNotifications = async function () {
             document.getElementById('select-en-font').value = CONFIG.englishFont || "'Inter', sans-serif";
             document.getElementById('select-ar-font').value = CONFIG.arabicFont || "'Cairo', sans-serif";
             document.getElementById('admin-modal').classList.add('active');
-            window.switchAdminTab(0);
+            window.switchAdminTab(canManageScope ? 0 : 3);
         };
         window.closeAdminPanel = function () { document.getElementById('admin-modal').classList.remove('active'); startSync(); fetchConfig(); }
         window.switchAdminTab = function (index) {
-            if (index === currentAdminTab) return; const tabs = ['settings', 'notifications', 'broadcast', 'data', 'manifest', 'grades', 'poll', 'quicklinks', 'ops', 'chatmembers']; if (index < 0 || index > tabs.length - 1) return; const direction = index > currentAdminTab ? 'left' : 'right'; const currentTabId = `tab-${tabs[currentAdminTab]}`; const nextTabId = `tab-${tabs[index]}`; const currentEl = document.getElementById(currentTabId); const nextEl = document.getElementById(nextTabId); document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active')); document.getElementById(`nav-${index}`).classList.add('active'); nextEl.classList.remove('active'); nextEl.style.display = 'block'; nextEl.style.opacity = '0'; nextEl.style.transition = 'none'; nextEl.style.transform = direction === 'left' ? 'translateX(100%)' : 'translateX(-100%)'; void nextEl.offsetWidth; const duration = 300; currentEl.style.transition = `transform ${duration}ms ease-in-out, opacity ${duration}ms ease-in-out`; nextEl.style.transition = `transform ${duration}ms ease-in-out, opacity ${duration}ms ease-in-out`; currentEl.style.transform = direction === 'left' ? 'translateX(-100%)' : 'translateX(100%)'; currentEl.style.opacity = '0'; nextEl.style.transform = 'translateX(0)'; nextEl.style.opacity = '1'; setTimeout(() => {
+            if (index === currentAdminTab) return; const tabs = ['settings', 'notifications', 'broadcast', 'data', 'manifest', 'grades', 'poll', 'quicklinks', 'ops', 'chatmembers', 'admins']; if (index < 0 || index > tabs.length - 1) return; const direction = index > currentAdminTab ? 'left' : 'right'; const currentTabId = `tab-${tabs[currentAdminTab]}`; const nextTabId = `tab-${tabs[index]}`; const currentEl = document.getElementById(currentTabId); const nextEl = document.getElementById(nextTabId); document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active')); document.getElementById(`nav-${index}`).classList.add('active'); nextEl.classList.remove('active'); nextEl.style.display = 'block'; nextEl.style.opacity = '0'; nextEl.style.transition = 'none'; nextEl.style.transform = direction === 'left' ? 'translateX(100%)' : 'translateX(-100%)'; void nextEl.offsetWidth; const duration = 300; currentEl.style.transition = `transform ${duration}ms ease-in-out, opacity ${duration}ms ease-in-out`; nextEl.style.transition = `transform ${duration}ms ease-in-out, opacity ${duration}ms ease-in-out`; currentEl.style.transform = direction === 'left' ? 'translateX(-100%)' : 'translateX(100%)'; currentEl.style.opacity = '0'; nextEl.style.transform = 'translateX(0)'; nextEl.style.opacity = '1'; setTimeout(() => {
                 currentEl.style.display = 'none'; currentEl.classList.remove('active'); nextEl.classList.add('active'); currentAdminTab = index; if (index === 8 && typeof window.refreshOpsStats === 'function') window.refreshOpsStats();
                 if (index === 9 && typeof window.loadChatMembers === 'function') window.loadChatMembers();
+                if (index === 10 && typeof window.admInitManagement === 'function') window.admInitManagement();
             }, duration);
         };
         window.saveAdminSettings = function () { const backsArr = document.getElementById('admin-msg-backs').value.split('|').map(s => s.trim()); const newConfig = { botName: document.getElementById('admin-bot-name').value.trim() || defaultConfig.botName, botText: document.getElementById('admin-bot-status').value.trim() || defaultConfig.botStatus, botImage: CONFIG.botImage, bgImage: CONFIG.bgImage, welcomeMessage: document.getElementById('admin-msg-welcome').value, subjectPrompt: document.getElementById('admin-msg-subject').value, doctorPrompt: document.getElementById('admin-msg-doctor').value, categoryPrompt: document.getElementById('admin-msg-category').value, backSubject: backsArr[0] || CONFIG.backSubject, backDoctor: backsArr[1] || CONFIG.backDoctor, backMain: backsArr[2] || CONFIG.backMain, admins: CONFIG.admins || [], generalBroadcast: CONFIG.generalBroadcast, latestNotificationUpdate: CONFIG.latestNotificationUpdate, recentUpdates: CONFIG.recentUpdates, database: database, englishFont: document.getElementById('select-en-font').value, arabicFont: document.getElementById('select-ar-font').value, appName: CONFIG.appName, appIcon: CONFIG.appIcon, appVersion: CONFIG.appVersion, themeColor: document.getElementById('color-primary-input').value, botMsgColor: document.getElementById('color-bot-input').value }; CONFIG = { ...CONFIG, ...newConfig }; applyConfig(CONFIG); saveConfigToBin(newConfig); }
@@ -10562,7 +10640,163 @@ window.enableNotifications = async function () {
                 }
             });
         };
-        window.populateNotifSubjects = function () { const select = document.getElementById('notif-subject-select'); select.innerHTML = '<option value="">-- Select Subject --</option>'; const _allSubs = Object.keys(database); const _notifAdminSub = getAdminSubject(); const subjects = _notifAdminSub ? _allSubs.filter(s => s === _notifAdminSub) : _allSubs; subjects.forEach(sub => { const opt = document.createElement('option'); opt.value = sub; opt.innerText = sub; select.appendChild(opt); }); };
+
+        // ==========================================
+        // === OWNER-ONLY 3-TIER ADMIN MANAGEMENT ===
+        // ==========================================
+        let _admScopeCache = {};
+        function admSetStatus(msg, isErr) {
+            const el = document.getElementById('adm-status-msg');
+            if (!el) return;
+            if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
+            el.style.display = 'block';
+            el.style.color = isErr ? '#f87171' : '#4ade80';
+            el.textContent = msg;
+        }
+        window.admInitManagement = async function () {
+            if (!isOwnerUser()) return;
+            const sel = document.getElementById('adm-scope-select');
+            if (!sel) return;
+            admSetStatus('', false);
+            const curScopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+            let scopeKeys = [curScopeKey];
+            try {
+                const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes.json?shallow=true`);
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data && typeof data === 'object') {
+                        scopeKeys = [...new Set([curScopeKey, ...Object.keys(data)])];
+                    }
+                }
+            } catch (e) {}
+            sel.innerHTML = scopeKeys.map(k => `<option value="${k}">${k}</option>`).join('');
+            sel.value = curScopeKey;
+            await window.admOnScopeChange();
+        };
+        window.admOnScopeChange = async function () {
+            const sel = document.getElementById('adm-scope-select');
+            const scopeKey = sel ? sel.value : '';
+            if (!scopeKey) return;
+            try {
+                const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes/${encodeURIComponent(scopeKey)}.json`);
+                const raw = resp.ok ? await resp.json() : {};
+                let parsed = raw;
+                while (parsed && typeof parsed.data === 'string') {
+                    try { parsed = JSON.parse(parsed.data); } catch (e) { break; }
+                }
+                if (parsed && typeof parsed.data === 'object' && parsed.data) parsed = parsed.data;
+                if (!parsed || typeof parsed !== 'object') parsed = {};
+                const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
+                const admins = [...new Set([
+                    ...(Array.isArray(parsed.admins) ? parsed.admins : []),
+                    ...(Array.isArray(cfgNode.admins) ? cfgNode.admins : [])
+                ].map(a => String(typeof a === 'string' ? a : (a?.email || '')).trim().toLowerCase()).filter(Boolean))];
+                const subjectAdmins = {};
+                const mergeMap = (m) => {
+                    if (!m || typeof m !== 'object') return;
+                    Object.entries(m).forEach(([k, arr]) => {
+                        const em = String(k || '').trim().toLowerCase().replace(/,/g, '.');
+                        if (em && Array.isArray(arr)) subjectAdmins[em] = [...new Set([...(subjectAdmins[em] || []), ...arr])];
+                    });
+                };
+                mergeMap(parsed.subjectAdmins);
+                mergeMap(cfgNode.subjectAdmins);
+                _admScopeCache[scopeKey] = { raw, parsed, admins, subjectAdmins };
+                window.admRenderSubjectsAndList(scopeKey);
+            } catch (e) {
+                admSetStatus('Failed to load scope permissions: ' + e.message, true);
+            }
+        };
+        window.admOnLevelChange = function () {
+            const lvl = document.getElementById('adm-level-select')?.value || 'scope';
+            const wrap = document.getElementById('adm-subjects-wrap');
+            if (wrap) wrap.style.display = lvl === 'subject' ? 'block' : 'none';
+        };
+        window.admRenderSubjectsAndList = function (scopeKey) {
+            const st = _admScopeCache[scopeKey] || { parsed: {}, admins: [], subjectAdmins: {} };
+            const subjects = Object.keys(st.parsed?.database || {});
+            const boxWrap = document.getElementById('adm-subjects-boxes');
+            if (boxWrap) {
+                boxWrap.innerHTML = subjects.length
+                    ? subjects.map(s => `<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" class="adm-sub-chk" value="${s.replace(/"/g, '&quot;')}"><span>${s}</span></label>`).join('')
+                    : '<div style="font-size:12px;color:#94a3b8;">No subjects in this scope yet.</div>';
+            }
+            window.admOnLevelChange();
+            const listEl = document.getElementById('adm-current-list');
+            if (!listEl) return;
+            const rows = [];
+            st.admins.forEach(em => {
+                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#4ade80;">Whole Scope Admin</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','scope')">Remove</button></div>`);
+            });
+            Object.entries(st.subjectAdmins).forEach(([em, subs]) => {
+                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#fbbf24;">Subjects: ${subs.join(', ')}</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','subject')">Remove</button></div>`);
+            });
+            listEl.innerHTML = rows.length ? rows.join('') : '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:12px;">No scope/subject admins assigned.</div>';
+        };
+        async function admPersistScope(scopeKey, st) {
+            st.parsed.admins = st.admins;
+            st.parsed.subjectAdmins = st.subjectAdmins;
+            const escapedSubMap = {};
+            Object.entries(st.subjectAdmins).forEach(([em, arr]) => {
+                escapedSubMap[em.replace(/\./g, ',')] = arr;
+            });
+            const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes/${encodeURIComponent(scopeKey)}.json`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    data: JSON.stringify(st.parsed),
+                    CONFIG: { admins: st.admins, subjectAdmins: escapedSubMap }
+                })
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            if (APP_SCOPE && buildScopeKey(APP_SCOPE) === scopeKey) {
+                CONFIG.admins = [...st.admins];
+                CONFIG.subjectAdmins = { ...st.subjectAdmins };
+                saveToLocalStorage(CONFIG);
+            }
+        }
+        window.admSaveAdmin = async function () {
+            if (!isOwnerUser()) return;
+            const scopeKey = document.getElementById('adm-scope-select')?.value || '';
+            const email = (document.getElementById('adm-email-input')?.value || '').trim().toLowerCase();
+            const level = document.getElementById('adm-level-select')?.value || 'scope';
+            if (!scopeKey) return admSetStatus('Select a scope first.', true);
+            if (!email || !email.includes('@')) return admSetStatus('Enter a valid email.', true);
+            const st = _admScopeCache[scopeKey] || { parsed: {}, admins: [], subjectAdmins: {} };
+            if (level === 'scope') {
+                if (!st.admins.includes(email)) st.admins.push(email);
+                delete st.subjectAdmins[email];
+            } else {
+                const chosen = [...document.querySelectorAll('.adm-sub-chk:checked')].map(el => el.value);
+                if (!chosen.length) return admSetStatus('Select at least one subject.', true);
+                st.admins = st.admins.filter(e => e !== email);
+                st.subjectAdmins[email] = chosen;
+            }
+            try {
+                await admPersistScope(scopeKey, st);
+                document.getElementById('adm-email-input').value = '';
+                document.querySelectorAll('.adm-sub-chk').forEach(c => { c.checked = false; });
+                window.admRenderSubjectsAndList(scopeKey);
+                admSetStatus(`Saved ${email} (${level}) in ${scopeKey}`, false);
+            } catch (e) {
+                admSetStatus('Save failed: ' + e.message, true);
+            }
+        };
+        window.admRemoveAdmin = async function (scopeKey, email, level) {
+            if (!isOwnerUser()) return;
+            const st = _admScopeCache[scopeKey];
+            if (!st) return;
+            if (level === 'scope') st.admins = st.admins.filter(e => e !== email);
+            else delete st.subjectAdmins[email];
+            try {
+                await admPersistScope(scopeKey, st);
+                window.admRenderSubjectsAndList(scopeKey);
+                admSetStatus(`Removed ${email} from ${scopeKey}`, false);
+            } catch (e) {
+                admSetStatus('Remove failed: ' + e.message, true);
+            }
+        };
+        window.populateNotifSubjects = function () { const select = document.getElementById('notif-subject-select'); select.innerHTML = '<option value="">-- Select Subject --</option>'; const _allSubs = Object.keys(database); const _allowedSubs = getAdminSubjects(); const subjects = _allowedSubs ? _allSubs.filter(s => _allowedSubs.includes(s)) : _allSubs; subjects.forEach(sub => { const opt = document.createElement('option'); opt.value = sub; opt.innerText = sub; select.appendChild(opt); }); };
         window.populateNotifDoctors = function () { const subject = document.getElementById('notif-subject-select').value; const docSelect = document.getElementById('notif-doctor-select'); docSelect.innerHTML = '<option value="">-- Select Doctor --</option>'; if (subject && database[subject] && database[subject].doctors) { database[subject].doctors.forEach(doc => { const opt = document.createElement('option'); opt.value = doc; opt.innerText = doc; docSelect.appendChild(opt); }); } window.loadNotifPreview(); };
         window.loadNotifPreview = function () { };
         window.sendDoctorNotification = function () { const subject = document.getElementById('notif-subject-select').value; const doctor = document.getElementById('notif-doctor-select').value; const message = document.getElementById('notif-message-text').value.trim(); if (!subject || !doctor || !message) return showToast("Please fill all fields", "error"); const day = document.getElementById('notif-day-select').value; const time = document.getElementById('notif-time-input').value; const fullDate = Date.now(); const updateId = fullDate.toString() + "_" + Math.random().toString(36).substr(2, 5); const docRoot = database[subject][doctor].root || []; let notifFolder = docRoot.find(f => f.name === "🔔 Notifications" && f.type === 'folder'); if (!notifFolder) { notifFolder = { id: 'def_notif', name: "🔔 Notifications", type: "folder", children: [] }; docRoot.push(notifFolder); } notifFolder.children.unshift({ id: updateId, name: message, date: new Date().toLocaleString(), type: "notif", fullDate: fullDate }); if (!CONFIG.recentUpdates) CONFIG.recentUpdates = []; CONFIG.recentUpdates.unshift({ id: updateId, doctor: doctor, subject: subject, timestamp: fullDate, message: message }); if (CONFIG.recentUpdates.length > 5) CONFIG.recentUpdates = CONFIG.recentUpdates.slice(0, 5); CONFIG.latestNotificationUpdate = fullDate; CONFIG.database = database; if (day !== "" && time !== "") { if (!CONFIG.schedules) CONFIG.schedules = []; CONFIG.schedules.push({ id: 'sched_' + Date.now(), subject: subject, doctor: doctor, message: message, day: parseInt(day), time: time, active: true, lastTriggered: 0 }); } const saveBtn = document.querySelector('#tab-notifications .btn-send'); saveBtn.innerText = "Sending..."; saveBtn.disabled = true; fetch(`${FIREBASE_DB_URL}/.json`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: JSON.stringify(CONFIG) }) }).then(res => { if (!res.ok) throw new Error("Send failed"); showToast("✅ Notification Scheduled Successfully", "success"); document.getElementById('notif-message-text').value = ""; document.getElementById('notif-day-select').value = ""; document.getElementById('notif-time-input').value = ""; saveBtn.innerText = "Send Notification"; saveBtn.disabled = false; fetchConfig(); }).catch(err => { showToast("❌ Error: " + err.message, "error"); saveBtn.innerText = "Send Notification"; saveBtn.disabled = false; }); };
@@ -10589,26 +10823,54 @@ window.enableNotifications = async function () {
 
         function isOwnerUser() {
             const email = getCurrentAccountEmail();
-            return Boolean(email && email === OWNER_EMAIL.toLowerCase());
+            return Boolean(email && OWNER_EMAILS.includes(email));
+        }
+
+        function isScopeAdminUser() {
+            const email = getCurrentAccountEmail();
+            if (!email) return false;
+            if (isOwnerUser()) return true;
+            if (!CONFIG || !Array.isArray(CONFIG.admins)) return false;
+            return CONFIG.admins.some(a => {
+                if (typeof a === 'string') return a.trim().toLowerCase() === email;
+                if (a && typeof a === 'object' && a.type !== 'subject') {
+                    return String(a.email || '').trim().toLowerCase() === email;
+                }
+                return false;
+            });
+        }
+
+        function getAdminSubjects() {
+            if (isOwnerUser() || isScopeAdminUser()) return null;
+            const email = getCurrentAccountEmail();
+            if (!email) return [];
+            const subjects = new Set();
+            const subMap = (CONFIG && typeof CONFIG.subjectAdmins === 'object' && CONFIG.subjectAdmins) ? CONFIG.subjectAdmins : {};
+            const escEmail = email.replace(/\./g, ',');
+            [subMap[email], subMap[escEmail]].forEach(arr => {
+                if (Array.isArray(arr)) arr.forEach(s => { if (s) subjects.add(String(s)); });
+            });
+            if (CONFIG && Array.isArray(CONFIG.admins)) {
+                CONFIG.admins.forEach(a => {
+                    if (a && typeof a === 'object' && a.type === 'subject' && String(a.email || '').trim().toLowerCase() === email && a.subject) {
+                        subjects.add(String(a.subject));
+                    }
+                });
+            }
+            return [...subjects];
         }
 
         function hasAdminAccess() {
-            const activeUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
-            if (activeUser && String(activeUser.role || '').trim().toLowerCase() === 'admin') return true;
             const email = getCurrentAccountEmail();
             if (!email) return false;
-            if (email === OWNER_EMAIL.toLowerCase()) return true;
-            if (!CONFIG || !Array.isArray(CONFIG.admins)) return false;
-            return CONFIG.admins.some(a => String(typeof a === 'string' ? a : (a?.email || '')).trim().toLowerCase() === email);
+            if (isOwnerUser()) return true;
+            if (isScopeAdminUser()) return true;
+            return getAdminSubjects().length > 0;
         }
 
         function getAdminSubject() {
-            const email = getCurrentAccountEmail();
-            if (!email || email === OWNER_EMAIL.toLowerCase()) return null;
-            if (!CONFIG || !Array.isArray(CONFIG.admins)) return null;
-            const entry = CONFIG.admins.find(a => String(typeof a === 'string' ? a : (a?.email || '')).trim().toLowerCase() === email);
-            if (!entry || typeof entry === 'string') return null;
-            return entry.type === 'subject' && entry.subject ? entry.subject : null;
+            const subs = getAdminSubjects();
+            return (subs && subs.length) ? subs[0] : null;
         }
 
         window.updateAdminMenuVisibility = function() {
@@ -11358,8 +11620,8 @@ window.enableNotifications = async function () {
         function gtRenderAdminConfig() {
             const gradeConfig = CONFIG.gradeConfig || {};
             const _allSubjects = Object.keys(database || {});
-            const _gtAdminSubject = getAdminSubject();
-            const subjects = _gtAdminSubject ? _allSubjects.filter(s => s === _gtAdminSubject) : _allSubjects;
+            const _gtAdminSubjects = getAdminSubjects();
+            const subjects = _gtAdminSubjects ? _allSubjects.filter(s => _gtAdminSubjects.includes(s)) : _allSubjects;
             const container = document.getElementById('gt-admin-subjects-list');
             if (!container) return;
             container.innerHTML = subjects.map(name => `

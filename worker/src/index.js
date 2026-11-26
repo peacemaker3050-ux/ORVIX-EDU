@@ -6,7 +6,7 @@
 const GROQ_TRANSCRIBE_MODEL = "whisper-large-v3-turbo";
 const GROQ_CHAT_MODEL = "openai/gpt-oss-120b";
 const APP_ICON_URL = "https://peacemaker3050-ux.github.io/2ndMec/icon-512.png";
-const OWNER_EMAIL_FALLBACK = "peacemaker3050@gmail.com";
+const OWNER_EMAILS = ["peacemaker3050@gmail.com", "hamdy447702@feng.bu.edu.eg"];
 
 // In-memory short-lived token/JWK caches per isolate
 let _fcmTokenCache = { token: "", expiresAt: 0 };
@@ -179,18 +179,74 @@ async function verifyFirebaseIdToken(idToken, env) {
   }
 }
 
-async function isScopeAdmin(scopeKey, email, env) {
-  if (!email) return false;
-  const db = await getDatabase(scopeKey, env);
-  const ownerEmail = String(db.ownerEmail || OWNER_EMAIL_FALLBACK).trim().toLowerCase();
-  const admins = Array.isArray(db.admins)
-    ? db.admins.map((a) => String(typeof a === "string" ? a : a?.email || "").trim().toLowerCase())
-    : [];
-  const emailL = String(email).trim().toLowerCase();
-  return emailL === ownerEmail || admins.includes(emailL);
+function isOwnerEmail(email) {
+  const e = String(email || "").trim().toLowerCase();
+  return Boolean(e && OWNER_EMAILS.includes(e));
 }
 
-async function verifyOrvixStudentAdmin(email, password, scopeKey, env) {
+function decodeRtdbEmailKey(k) {
+  return String(k || "").trim().toLowerCase().replace(/,/g, ".");
+}
+
+async function getScopePermissions(scopeKey, env) {
+  try {
+    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/.json`);
+    if (!resp.ok) return { admins: [], subjectAdmins: {} };
+    const raw = await resp.json();
+    const rtdb = unwrapFirebaseData(raw);
+    const cfgNode = raw && typeof raw.CONFIG === "object" && raw.CONFIG !== null ? raw.CONFIG : {};
+
+    const scopeAdmins = new Set();
+    const subjectAdmins = {};
+    const addSub = (email, sub) => {
+      const e = String(email || "").trim().toLowerCase();
+      const s = String(sub || "").trim();
+      if (!e || !s) return;
+      if (!subjectAdmins[e]) subjectAdmins[e] = [];
+      if (!subjectAdmins[e].includes(s)) subjectAdmins[e].push(s);
+    };
+
+    const rawAdmins = [
+      ...(Array.isArray(cfgNode.admins) ? cfgNode.admins : []),
+      ...(Array.isArray(rtdb.admins) ? rtdb.admins : []),
+    ];
+    for (const a of rawAdmins) {
+      if (typeof a === "string") {
+        const e = a.trim().toLowerCase();
+        if (e) scopeAdmins.add(e);
+      } else if (a && typeof a === "object" && a.email) {
+        const e = String(a.email).trim().toLowerCase();
+        if (a.type === "subject" && a.subject) addSub(e, a.subject);
+        else if (e) scopeAdmins.add(e);
+      }
+    }
+
+    const rawSubMaps = [cfgNode.subjectAdmins, rtdb.subjectAdmins];
+    for (const m of rawSubMaps) {
+      if (!m || typeof m !== "object") continue;
+      for (const [k, list] of Object.entries(m)) {
+        const e = decodeRtdbEmailKey(k);
+        if (Array.isArray(list)) {
+          for (const s of list) addSub(e, s);
+        }
+      }
+    }
+
+    return { admins: [...scopeAdmins], subjectAdmins };
+  } catch {
+    return { admins: [], subjectAdmins: {} };
+  }
+}
+
+async function isScopeAdmin(scopeKey, email, env) {
+  if (!email) return false;
+  const emailL = String(email).trim().toLowerCase();
+  if (isOwnerEmail(emailL)) return true;
+  const perms = await getScopePermissions(scopeKey, env);
+  return perms.admins.includes(emailL);
+}
+
+async function verifyOrvixStudentIdentity(email, password, env) {
   const emailL = String(email || "").trim().toLowerCase();
   const pass = String(password || "");
   if (!emailL || !emailL.includes("@")) return false;
@@ -201,36 +257,56 @@ async function verifyOrvixStudentAdmin(email, password, scopeKey, env) {
     if (!resp.ok) return false;
     const student = await resp.json();
     if (!student || typeof student !== "object") return false;
+    if (String(student.email || "").trim().toLowerCase() !== emailL) return false;
     if (student.password && String(student.password) !== pass) return false;
-    const isRoleAdmin = String(student.role || "").trim().toLowerCase() === "admin";
-    if (isRoleAdmin) return true;
-    return await isScopeAdmin(scopeKey, emailL, env);
+    return true;
   } catch {
     return false;
   }
 }
 
-async function isAuthorizedAdmin(request, bodyOrForm, scopeKey, env) {
+async function getCallerPermission(request, bodyOrForm, scopeKey, env) {
   const adminApiKey = env.INTERNAL_ADMIN_KEY || "";
   const providedKey = request.headers.get("X-Admin-Key") || "";
-  if (adminApiKey && providedKey === adminApiKey) return true;
+  if (adminApiKey && providedKey === adminApiKey) {
+    return { allowed: true, tier: "owner", email: "internal", subjects: null };
+  }
 
+  let verifiedEmail = "";
   const authHeader = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   const token = String(bodyOrForm?.idToken || authHeader || "").trim();
   if (token) {
     const decoded = await verifyFirebaseIdToken(token, env);
-    if (decoded && decoded.email) {
-      return await isScopeAdmin(scopeKey, decoded.email, env);
+    if (decoded && decoded.email) verifiedEmail = decoded.email.toLowerCase();
+  }
+
+  if (!verifiedEmail) {
+    const adminEmail = String(bodyOrForm?.adminEmail || request.headers.get("X-Admin-Email") || "").trim().toLowerCase();
+    const adminPassword = String(bodyOrForm?.adminPassword || request.headers.get("X-Admin-Password") || "");
+    if (adminEmail && (await verifyOrvixStudentIdentity(adminEmail, adminPassword, env))) {
+      verifiedEmail = adminEmail;
     }
   }
 
-  const adminEmail = String(bodyOrForm?.adminEmail || request.headers.get("X-Admin-Email") || "").trim();
-  const adminPassword = String(bodyOrForm?.adminPassword || request.headers.get("X-Admin-Password") || "");
-  if (adminEmail) {
-    return await verifyOrvixStudentAdmin(adminEmail, adminPassword, scopeKey, env);
+  if (!verifiedEmail) return { allowed: false };
+  if (isOwnerEmail(verifiedEmail)) {
+    return { allowed: true, tier: "owner", email: verifiedEmail, subjects: null };
   }
 
-  return false;
+  const perms = await getScopePermissions(scopeKey, env);
+  if (perms.admins.includes(verifiedEmail)) {
+    return { allowed: true, tier: "scope", email: verifiedEmail, subjects: null };
+  }
+  const assignedSubjects = perms.subjectAdmins[verifiedEmail];
+  if (Array.isArray(assignedSubjects) && assignedSubjects.length > 0) {
+    return { allowed: true, tier: "subject", email: verifiedEmail, subjects: assignedSubjects };
+  }
+  return { allowed: false };
+}
+
+async function isAuthorizedAdmin(request, bodyOrForm, scopeKey, env) {
+  const perm = await getCallerPermission(request, bodyOrForm, scopeKey, env);
+  return perm.allowed;
 }
 
 async function getFcmAccessToken(env) {
@@ -522,9 +598,14 @@ async function handleUploadFile(request, env) {
   const adminEmail = String(form.get("adminEmail") || "");
   const adminPassword = String(form.get("adminPassword") || "");
 
-  const authorized = await isAuthorizedAdmin(request, { idToken, adminEmail, adminPassword }, scopeKey, env);
-  if (!authorized) {
+  const perm = await getCallerPermission(request, { idToken, adminEmail, adminPassword }, scopeKey, env);
+  if (!perm.allowed) {
     return jsonResponse(request, { error: "Admin authentication required to upload files" }, 403);
+  }
+  if (perm.tier === "subject") {
+    if (!subject || !perm.subjects.includes(subject)) {
+      return jsonResponse(request, { error: "Forbidden: subject outside your assigned admin permissions" }, 403);
+    }
   }
 
   try {
@@ -567,9 +648,15 @@ async function handleSendNotification(request, env) {
   if (!title || !body) {
     return jsonResponse(request, { error: "title and body required" }, 400);
   }
-  const authorized = await isAuthorizedAdmin(request, data, scopeKey, env);
-  if (!authorized) {
+  const perm = await getCallerPermission(request, data, scopeKey, env);
+  if (!perm.allowed) {
     return jsonResponse(request, { error: "Admin authorization required to send notifications" }, 403);
+  }
+  if (perm.tier === "subject") {
+    const targetSubject = String(data.subject || "").trim();
+    if (!targetSubject || !perm.subjects.includes(targetSubject)) {
+      return jsonResponse(request, { error: "Forbidden: notifications restricted to your assigned subject(s)" }, 403);
+    }
   }
   const res = await sendFcmAll(title, body, scopeKey, env);
   return jsonResponse(request, res);
