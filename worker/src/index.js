@@ -591,6 +591,121 @@ async function handleAdminGrades(request, env) {
   return jsonResponse(request, { error: "Unknown grades action" }, 400);
 }
 
+async function handleAdminAudit(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(body.scopeKey, env);
+  const perm = await getCallerPermission(request, body, scopeKey, env);
+  if (!perm.allowed || perm.tier === "subject") {
+    return jsonResponse(request, { error: "Owner or scope admin permission required" }, 403);
+  }
+  const dbToken = await getRtdbAccessToken(env);
+  const base = scopedDbBase(scopeKey, env);
+  const qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
+  const action = String(body.action || "list").trim();
+  const nowTs = Date.now();
+  const timeStr = new Date(nowTs).toLocaleString("en-GB", { hour12: false });
+
+  if (action === "list") {
+    const resp = await fetch(`${base}/adminAudit.json${qAuth}`);
+    const raw = resp.ok ? ((await resp.json()) || {}) : {};
+    const entries = Object.entries(raw)
+      .map(([id, v]) => ({ id, ...(v || {}) }))
+      .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+      .slice(0, 100);
+    return jsonResponse(request, { ok: true, entries });
+  }
+
+  if (action === "log") {
+    const entry = {
+      action: String(body.auditAction || "CHANGE").trim(),
+      target: String(body.target || "").trim(),
+      details: String(body.details || "").trim(),
+      actor: perm.email || "admin",
+      ts: nowTs,
+      time: timeStr,
+      restoreData: body.restoreData || null,
+      restored: false,
+    };
+    const resp = await fetch(`${base}/adminAudit.json${qAuth}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(entry),
+    });
+    const resJson = await resp.json().catch(() => ({}));
+    return jsonResponse(request, { ok: true, id: resJson.name || "" });
+  }
+
+  if (action === "restore") {
+    const entryId = String(body.entryId || "").trim();
+    if (!entryId) return jsonResponse(request, { error: "entryId required" }, 400);
+    const eResp = await fetch(`${base}/adminAudit/${encodeURIComponent(entryId)}.json${qAuth}`);
+    const entry = eResp.ok ? await eResp.json() : null;
+    if (!entry || !entry.restoreData) {
+      return jsonResponse(request, { error: "No restorable snapshot found" }, 404);
+    }
+    const existing = await getDatabase(scopeKey, env);
+    const db = existing.database && typeof existing.database === "object" ? { ...existing.database } : {};
+    const rd = entry.restoreData;
+    if (rd.kind === "subject" && rd.subject) {
+      db[rd.subject] = rd.payload || { doctors: [] };
+    } else if (rd.kind === "doctor" && rd.subject && rd.doctor) {
+      if (!db[rd.subject]) db[rd.subject] = { doctors: [] };
+      if (!Array.isArray(db[rd.subject].doctors)) db[rd.subject].doctors = [];
+      if (!db[rd.subject].doctors.includes(rd.doctor)) db[rd.subject].doctors.push(rd.doctor);
+      db[rd.subject][rd.doctor] = rd.payload || { root: [] };
+    } else if ((rd.kind === "folder" || rd.kind === "file") && rd.subject && rd.doctor && rd.payload) {
+      if (!db[rd.subject]) db[rd.subject] = { doctors: [] };
+      if (!Array.isArray(db[rd.subject].doctors)) db[rd.subject].doctors = [];
+      if (!db[rd.subject].doctors.includes(rd.doctor)) db[rd.subject].doctors.push(rd.doctor);
+      if (!db[rd.subject][rd.doctor]) db[rd.subject][rd.doctor] = { root: [] };
+      if (!Array.isArray(db[rd.subject][rd.doctor].root)) db[rd.subject][rd.doctor].root = [];
+      let targetList = db[rd.subject][rd.doctor].root;
+      const folderPath = Array.isArray(rd.folderPath) ? rd.folderPath : [];
+      for (const fname of folderPath) {
+        let fObj = targetList.find((x) => x && x.type === "folder" && x.name === fname);
+        if (!fObj) {
+          fObj = { id: "restored_" + nowTs, name: fname, type: "folder", children: [] };
+          targetList.push(fObj);
+        }
+        if (!Array.isArray(fObj.children)) fObj.children = [];
+        targetList = fObj.children;
+      }
+      targetList.push(rd.payload);
+    } else {
+      return jsonResponse(request, { error: "Unsupported restore snapshot" }, 400);
+    }
+    const merged = { ...existing, database: db };
+    const patchResp = await fetch(`${base}/.json${qAuth}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data: JSON.stringify(merged) }),
+    });
+    if (!patchResp.ok) return jsonResponse(request, { error: "Failed to restore database" }, 500);
+    await fetch(`${base}/adminAudit/${encodeURIComponent(entryId)}.json${qAuth}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ restored: true, restoredBy: perm.email || "admin", restoredAt: nowTs }),
+    }).catch(() => {});
+    await fetch(`${base}/adminAudit.json${qAuth}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "RESTORE",
+        target: entry.target || "",
+        details: `Restored ${rd.kind}: ${entry.target || ""}`,
+        actor: perm.email || "admin",
+        ts: nowTs,
+        time: timeStr,
+        restoreData: null,
+        restored: false,
+      }),
+    }).catch(() => {});
+    return jsonResponse(request, { ok: true, database: db });
+  }
+
+  return jsonResponse(request, { error: "Unknown audit action" }, 400);
+}
+
 async function handleAdminPermissions(request, env) {
   const body = await request.json().catch(() => ({}));
   const scopeKey = normalizeScopeKey(body.scopeKey, env);
@@ -1721,6 +1836,9 @@ export default {
       }
       if (path === "/admin/grades" && request.method === "POST") {
         return await handleAdminGrades(request, env);
+      }
+      if (path === "/admin/audit" && request.method === "POST") {
+        return await handleAdminAudit(request, env);
       }
       if (path === "/send-notification" && request.method === "POST") {
         return await handleSendNotification(request, env);

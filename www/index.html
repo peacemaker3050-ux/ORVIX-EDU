@@ -1255,6 +1255,68 @@
             display: block;
         }
 
+        #fx991-sci-grid button.fx-sci {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1px;
+            padding: 6px 2px;
+            border-radius: 7px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #f8fafc;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        #fx991-sci-grid button.fx-sci small {
+            font-size: 9px;
+            color: #fbbf24;
+            font-weight: 700;
+            line-height: 1;
+        }
+        #fx991-grid button.fx-num {
+            padding: 13px 4px;
+            border-radius: 9px;
+            background: #334155;
+            border: 1px solid #475569;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        #fx991-grid button.fx-op {
+            padding: 13px 4px;
+            border-radius: 9px;
+            background: #1e293b;
+            border: 1px solid #475569;
+            color: #93c5fd;
+            font-size: 17px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        #fx991-grid button.fx-fn-orange {
+            padding: 13px 4px;
+            border-radius: 9px;
+            background: #b45309;
+            border: 1px solid #d97706;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        #fx991-grid button.fx-eq {
+            padding: 13px 4px;
+            border-radius: 9px;
+            background: var(--accent-primary, #2563eb);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #ffffff;
+            font-size: 18px;
+            font-weight: 900;
+            cursor: pointer;
+        }
+
         .form-group {
             margin-bottom: 20px;
         }
@@ -6619,7 +6681,17 @@
             </div>
 
             <div style="margin-bottom: 16px;">
-                <div style="font-size: 13px; font-weight: 700; color: #93c5fd; margin-bottom: 10px;" data-i18n="settings_sync">خيارات المزامنة والخلفية</div>
+                <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary, #93c5fd); margin-bottom: 10px;">Appearance</div>
+                <label style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; cursor: pointer;">
+                    <span style="font-size: 13px; color: #e2e8f0;" data-i18n="menu_dark_mode">Dark Mode</span>
+                    <input type="checkbox" id="set-dark-mode" onchange="window.setDarkModeFromSettings(this.checked)" style="width: 18px; height: 18px;">
+                </label>
+                <div style="font-size: 12px; color: #94a3b8; margin-bottom: 8px;">Accent Color (This Device Only)</div>
+                <div id="set-accent-swatches" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:4px;"></div>
+            </div>
+
+            <div style="margin-bottom: 16px;">
+                <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary, #93c5fd); margin-bottom: 10px;" data-i18n="settings_sync">خيارات المزامنة والخلفية</div>
 
                 <label style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; cursor: pointer;">
                     <span style="font-size: 13px; color: #e2e8f0;" data-i18n="settings_auto_dl">تنزيل الملفات الجديدة تلقائياً</span>
@@ -6653,6 +6725,9 @@
 
             <button class="btn-save" onclick="window.applySettingsFromUI()" style="margin: 0; padding: 12px; border-radius: 12px; font-weight: 800;" data-i18n="settings_save">
                 حفظ التغييرات
+            </button>
+            <button id="settings-signout-btn" onclick="window.closeOrvixSettings(); window.orvixLogout();" style="display:none; width:100%; margin-top:10px; padding:11px; border-radius:12px; font-weight:700; font-size:13px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.32); color:#fca5a5; cursor:pointer;" data-i18n="menu_signout">
+                Sign Out
             </button>
         </div>
     </div>
@@ -6740,15 +6815,7 @@
                     </div>
                 </div>
                 <div class="menu-item" onclick="window.openScopeSelector(true)"><span data-i18n="menu_scope">النطاق الدراسي</span></div>
-                <div class="menu-item" onclick="window.openOrvixSettings()"><span data-i18n="menu_settings">إعدادات التطبيق والتخزين</span></div>
                 <div class="menu-item" onclick="window.openAttendanceModal()"><span data-i18n="menu_attendance">الحضور والغياب</span></div>
-                <div class="menu-item" onclick="window.openCommunityChat()"><span data-i18n="menu_chat">محادثة الدفعة</span></div>
-                <div class="menu-item" onclick="window.toggleDarkMode()">
-                    <span data-i18n="menu_dark_mode">الوضع الليلي</span>
-                    <div class="menu-toggle-switch" id="theme-switch">
-                        <div class="toggle-thumb"></div>
-                    </div>
-                </div>
                 <div class="menu-item" onclick="window.openFavoritesModal()"><span data-i18n="menu_favorites">Favorites</span></div>
                 <div class="menu-item" onclick="window.openGradeTracker()"><span data-i18n="menu_grades">Grade Tracker</span></div>
                 <div class="menu-item" onclick="window.enableNotifications()"><span data-i18n="menu_notifications">Notifications</span></div>
@@ -6763,14 +6830,12 @@
                 <div class="menu-item" onclick="window.openWeeklyTasksModal()"><span data-i18n="menu_weekly">المهام الأسبوعية</span></div>
 
                 <div class="menu-divider"></div>
+                <div class="menu-item" onclick="window.openOrvixSettings()"><span>⚙️</span> <span data-i18n="menu_settings">الإعدادات</span></div>
                 <div class="menu-item admin-entry" id="menu-admin-panel-item" onclick="window.openAdminPanel()" style="display: none;">
                     <span data-i18n="menu_admin">لوحة التحكم</span>
                 </div>
                 <div class="menu-item" id="menu-signin-item" onclick="window.openOrvixAuthModal()" style="color:#93c5fd;">
                     <span data-i18n="menu_signin">تسجيل الدخول / إنشاء حساب</span>
-                </div>
-                <div class="menu-item danger" id="menu-signout-item" onclick="window.orvixLogout()" style="display: none;">
-                    <span data-i18n="menu_signout">تسجيل الخروج</span>
                 </div>
             </div>
         </header>
@@ -6950,55 +7015,80 @@
         </div>
         <!-- ============================= -->
         <!-- === FX-991 CALCULATOR MODAL === -->
-        <div class="grade-modal-container" id="fx991-modal">
-            <div class="grade-header">
+        <div class="grade-modal-container" id="fx991-modal" style="background:#0f172a;">
+            <div class="grade-header" style="padding:12px 16px;background:#111827;border-bottom:1px solid rgba(148,163,184,0.16);">
                 <div class="grade-header-left">
-                    <h2 data-i18n="calc_title">Scientific Calculator</h2>
-                    <div class="grade-welcome" data-i18n="calc_sub">FX-991 Engineering Mode</div>
+                    <h2 style="font-size:15px;letter-spacing:0.4px;" data-i18n="calc_title">CASIO fx-991EX</h2>
+                    <div class="grade-welcome" style="font-size:11px;color:#94a3b8;" data-i18n="calc_sub">Natural-V.P.A.M. Scientific</div>
                 </div>
                 <div class="close-modal" onclick="window.closeFx991Calculator()">×</div>
             </div>
-            <div class="grade-body" style="display:flex;flex-direction:column;gap:12px;">
-                <input id="fx991-display" class="form-input" placeholder="0"
-                    style="font-size:26px;font-weight:700;font-family:monospace;text-align:right;padding:18px 16px;background:#070c17;border:1px solid rgba(148,163,184,0.2);border-radius:14px;font-variant-numeric:tabular-nums;">
-                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;" id="fx991-grid">
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('7')">7</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('8')">8</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('9')">9</button>
-                    <button class="btn-sm btn-del" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:rgba(59,130,246,0.16);border:1px solid rgba(59,130,246,0.3);color:#93c5fd;" onclick="fx991Append('/')">÷</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('4')">4</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('5')">5</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('6')">6</button>
-                    <button class="btn-sm btn-del" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:rgba(59,130,246,0.16);border:1px solid rgba(59,130,246,0.3);color:#93c5fd;" onclick="fx991Append('*')">×</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('1')">1</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('2')">2</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('3')">3</button>
-                    <button class="btn-sm btn-del" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:rgba(59,130,246,0.16);border:1px solid rgba(59,130,246,0.3);color:#93c5fd;" onclick="fx991Append('-')">−</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('0')">0</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:#111a2e;border:1px solid rgba(148,163,184,0.16);color:#f8fafc;" onclick="fx991Append('.')">.</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:14px 8px;font-size:13px;font-weight:700;border-radius:12px;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.28);color:#fca5a5;" onclick="fx991Backspace()">DEL</button>
-                    <button class="btn-sm btn-del" style="margin:0;padding:14px 8px;font-size:16px;border-radius:12px;background:rgba(59,130,246,0.16);border:1px solid rgba(59,130,246,0.3);color:#93c5fd;" onclick="fx991Append('+')">+</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.sin(')">sin</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.cos(')">cos</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.tan(')">tan</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.sqrt(')">sqrt</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.log10(')">log</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.log(')">ln</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.PI')">π</button>
-                    <button class="btn-sm btn-edit" style="margin:0;padding:12px 8px;font-size:13px;border-radius:12px;background:#16223a;border:1px solid rgba(148,163,184,0.14);color:#cbd5e1;"
-                        onclick="fx991Append('Math.E')">e</button>
+            <div class="grade-body" style="display:flex;flex-direction:column;gap:10px;padding:12px;max-width:440px;margin:0 auto;width:100%;">
+                <!-- Casio Two-Line Natural LCD -->
+                <div id="fx991-lcd" style="background:#c5d3b0;color:#0f1b0e;border:3px solid #334155;border-radius:12px;padding:10px 12px;box-shadow:inset 0 2px 6px rgba(0,0,0,0.25);font-family:'Courier New',monospace;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:800;letter-spacing:0.5px;margin-bottom:4px;opacity:0.85;">
+                        <div style="display:flex;gap:8px;">
+                            <span id="fx991-ind-shift" style="padding:1px 4px;border-radius:3px;background:#0f1b0e;color:#c5d3b0;display:none;">S</span>
+                            <span id="fx991-ind-mode" style="padding:1px 4px;border:1px solid #0f1b0e;border-radius:3px;">DEG</span>
+                            <span id="fx991-ind-mem" style="padding:1px 4px;border-radius:3px;background:#0f1b0e;color:#c5d3b0;display:none;">M</span>
+                        </div>
+                        <span>CLASSWIZ</span>
+                    </div>
+                    <div id="fx991-expr" style="min-height:24px;font-size:16px;font-weight:700;word-break:break-all;text-align:left;direction:ltr;">0</div>
+                    <div id="fx991-result" style="min-height:30px;font-size:24px;font-weight:900;text-align:right;direction:ltr;margin-top:4px;font-variant-numeric:tabular-nums;">0</div>
                 </div>
-                <div style="display:flex;gap:10px;margin-top:4px;">
-                    <button class="btn-save" style="margin:0;flex:1;border-radius:12px;background:linear-gradient(135deg,#ef4444,#b91c1c);"
-                        onclick="fx991Clear()">AC</button>
-                    <button class="btn-save" style="margin:0;flex:2;border-radius:12px;" onclick="fx991Calculate()">=</button>
+
+                <!-- Control Row -->
+                <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
+                    <button type="button" onclick="fx991ToggleShift()" style="padding:9px 4px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fbbf24;font-size:11px;font-weight:800;">SHIFT</button>
+                    <button type="button" onclick="fx991ToggleDeg()" style="padding:9px 4px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#38bdf8;font-size:11px;font-weight:800;" id="fx991-deg-btn">DEG/RAD</button>
+                    <button type="button" onclick="fx991Press('(')" style="padding:9px 4px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:13px;font-weight:700;">(</button>
+                    <button type="button" onclick="fx991Press(')')" style="padding:9px 4px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:13px;font-weight:700;">)</button>
+                    <button type="button" onclick="fx991ToggleSD()" style="padding:9px 4px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#a7f3d0;font-size:12px;font-weight:800;">S⇔D</button>
+                </div>
+
+                <!-- Scientific Function Grid (6 cols) -->
+                <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;" id="fx991-sci-grid">
+                    <button type="button" class="fx-sci" onclick="fx991Sci('inv')"><span>x⁻¹</span><small>x!</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('sqrt')"><span>√□</span><small>∛□</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('sq')"><span>x²</span><small>x³</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('pow')"><span>xⁿ</span><small>ⁿ√</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('log')"><span>log</span><small>10ˣ</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('ln')"><span>ln</span><small>eˣ</small></button>
+
+                    <button type="button" class="fx-sci" onclick="fx991Press('-')"><span>(-)</span><small>%</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('sin')"><span>sin</span><small>sin⁻¹</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('cos')"><span>cos</span><small>cos⁻¹</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('tan')"><span>tan</span><small>tan⁻¹</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991Sci('pi')"><span>π</span><small>e</small></button>
+                    <button type="button" class="fx-sci" onclick="fx991MemPlus()"><span>M+</span><small>MR</small></button>
+                </div>
+
+                <!-- Main Numeric + Operator Keypad (5 cols) -->
+                <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:7px;" id="fx991-grid">
+                    <button type="button" class="fx-num" onclick="fx991Press('7')">7</button>
+                    <button type="button" class="fx-num" onclick="fx991Press('8')">8</button>
+                    <button type="button" class="fx-num" onclick="fx991Press('9')">9</button>
+                    <button type="button" class="fx-fn-orange" onclick="fx991Backspace()">DEL</button>
+                    <button type="button" class="fx-fn-orange" onclick="fx991Clear()">AC</button>
+
+                    <button type="button" class="fx-num" onclick="fx991Press('4')">4</button>
+                    <button type="button" class="fx-num" onclick="fx991Press('5')">5</button>
+                    <button type="button" class="fx-num" onclick="fx991Press('6')">6</button>
+                    <button type="button" class="fx-op" onclick="fx991Press('×')">×</button>
+                    <button type="button" class="fx-op" onclick="fx991Press('÷')">÷</button>
+
+                    <button type="button" class="fx-num" onclick="fx991Press('1')">1</button>
+                    <button type="button" class="fx-num" onclick="fx991Press('2')">2</button>
+                    <button type="button" class="fx-num" onclick="fx991Press('3')">3</button>
+                    <button type="button" class="fx-op" onclick="fx991Press('+')">+</button>
+                    <button type="button" class="fx-op" onclick="fx991Press('-')">−</button>
+
+                    <button type="button" class="fx-num" onclick="fx991Press('0')">0</button>
+                    <button type="button" class="fx-num" onclick="fx991Press('.')">.</button>
+                    <button type="button" class="fx-num" style="font-size:12px;" onclick="fx991Press('×10^')">×10ˣ</button>
+                    <button type="button" class="fx-num" style="font-size:13px;" onclick="fx991Press('Ans')">Ans</button>
+                    <button type="button" class="fx-eq" onclick="fx991Calculate()">=</button>
                 </div>
             </div>
         </div>
@@ -7132,21 +7222,17 @@
             <div class="nav-item" id="nav-8" onclick="window.switchAdminTab(8)"><span>Ops</span></div>
             <div class="nav-item" id="nav-9" onclick="window.switchAdminTab(9)"><span>Chat</span></div>
             <div class="nav-item" id="nav-10" onclick="window.switchAdminTab(10)" style="display:none;"><span>Admins</span></div>
+            <div class="nav-item" id="nav-11" onclick="window.switchAdminTab(11)" style="display:none;"><span>Audit</span></div>
         </div>
         <div class="admin-content-wrapper">
             <div id="tab-settings" class="tab-content active">
-                <div style="text-align: left;margin-bottom: 20px;"><span onclick="window.logoutUser()"
-                        style="cursor: pointer; color: #f87171; font-size: 13px; font-weight: 600;">Sign Out 🚪</span>
-                </div>
                 <div id="owner-theme-section" style="display: none;">
-                    <div class="admin-section-title" style="color: #fbbf24;">Theme Colors (Owner Only)</div>
-                    <div class="form-group" style="display: flex; gap: 15px;">
-                        <div style="flex: 1;"><label class="form-label">Primary Color</label><input type="color"
-                                id="color-primary-input" value="#3b82f6"></div>
-                        <div style="flex: 1;"><label class="form-label">Bot Message Tint</label><input type="color"
-                                id="color-bot-input" value="#ffffff"></div>
+                    <div class="admin-section-title" style="color: #fbbf24;">Theme Color (Owner Only)</div>
+                    <div class="form-group">
+                        <label class="form-label">Default Scope Accent Color</label>
+                        <input type="color" id="color-primary-input" value="#3b82f6">
                     </div>
-                    <div class="admin-section-title" style="color: #fbbf24;">Chat Background (Owner Only)</div>
+                    <div class="admin-section-title" style="color: #fbbf24;">Background Image (Owner Only)</div>
                     <div class="form-group"><label class="form-label">Upload Background Image (Compressed)</label><input
                             type="file" id="admin-bg-upload" accept="image/*"
                             style="color: #aaa; font-size: 12px; background: rgba(0,0,0,0.2); padding: 5px;">
@@ -7188,26 +7274,6 @@
                         style="color: #aaa; font-size: 12px; background: rgba(0,0,0,0.2); padding: 5px;"><button
                         class="btn-sm btn-del" id="admin-icon-remove" onclick="window.removeBotIcon()"
                         style="display:inline-block; width:auto; margin-top:8px;">Remove Icon</button></div>
-                <div class="form-group"><label class="form-label">Welcome Message</label><textarea
-                        id="admin-msg-welcome" class="form-textarea" placeholder="Write a clean welcome message for students in this scope..."></textarea></div>
-                <div id="owner-admin-section" style="display: none;">
-                    <div class="admin-section-title" style="color: #fbbf24;">Manage Admins (Owner Only)</div>
-                    <div class="form-group"><label class="form-label">Add Admin (Email)</label>
-                        <div style="display: flex; gap: 5px;"><input type="email" id="admin-add-input"
-                                class="form-input" placeholder="admin@example.com"></div>
-                    </div>
-                    <div class="form-group"><label class="form-label">Admin Type</label><select id="admin-type-select"
-                            class="form-select" onchange="window.onAdminTypeChange()">
-                            <option value="general">General Admin (كل حاجة)</option>
-                            <option value="subject">Subject Admin (ماده محدده)</option>
-                        </select></div>
-                    <div class="form-group" id="admin-subject-select-group" style="display:none;"><label
-                            class="form-label">Select Subject</label><select id="admin-subject-select"
-                            class="form-select"></select></div>
-                    <button class="btn-save" style="width: auto; padding: 0 20px; margin-top: 8px;"
-                        onclick="window.addAdmin()">+ Add Admin</button>
-                    <div class="data-list" id="admin-list-container"></div>
-                </div>
                 <button class="btn-save" onclick="window.saveAdminSettings()">Save Settings</button>
             </div>
             <div id="tab-notifications" class="tab-content">
@@ -7584,8 +7650,20 @@
                 </div>
                 <div class="admin-card">
                     <div class="admin-card-title">Current Admins in Scope</div>
-                    <div class="admin-card-sub">Tap the trash icon to revoke access from this scope.</div>
+                    <div class="admin-card-sub">Long-press an admin row to revoke access from this scope.</div>
                     <div class="data-list" id="adm-current-list"></div>
+                </div>
+            </div>
+            <div id="tab-audit" class="tab-content" style="padding:14px 16px 32px;">
+                <div class="admin-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <div>
+                            <div class="admin-card-title">Admin Activity &amp; Audit Log</div>
+                            <div class="admin-card-sub" style="margin-bottom:0;">Owner &amp; Scope Admins only. Deleted items can be restored here.</div>
+                        </div>
+                        <button type="button" class="btn-sm btn-edit" style="margin:0;" onclick="window.loadAdminAuditLog()">Refresh</button>
+                    </div>
+                    <div id="admin-audit-list" style="display:flex;flex-direction:column;gap:8px;margin-top:12px;"></div>
                 </div>
             </div>
         </div>
@@ -7748,7 +7826,7 @@
                 guest_name: "طالب زائر",
                 guest_sub: "اضغط لتسجيل الدخول أو إنشاء حساب",
                 menu_scope: "النطاق الدراسي",
-                menu_settings: "إعدادات التطبيق والتخزين",
+                menu_settings: "الإعدادات",
                 menu_attendance: "الحضور والغياب",
                 menu_chat: "محادثة الدفعة",
                 menu_dark_mode: "الوضع الليلي",
@@ -7870,7 +7948,7 @@
                 guest_name: "Guest Student",
                 guest_sub: "Tap to sign in or register",
                 menu_scope: "Academic Scope",
-                menu_settings: "App Settings & Storage",
+                menu_settings: "Settings",
                 menu_attendance: "Attendance",
                 menu_chat: "Community Chat",
                 menu_dark_mode: "Dark Mode",
@@ -7891,7 +7969,7 @@
                 menu_signin: "Sign In / Register",
                 menu_signout: "Sign Out",
                 lang_label: "English",
-                settings_title: "Download & Storage Settings",
+                settings_title: "Settings",
                 settings_sync: "Sync & Background Options",
                 settings_auto_dl: "Auto-download new files",
                 settings_wifi_only: "Download over Wi-Fi only",
@@ -8041,7 +8119,6 @@
             const emailLabel = document.getElementById('orvix-user-email-label');
             const avatarEl = document.getElementById('orvix-profile-avatar');
             const signInItem = document.getElementById('menu-signin-item');
-            const signOutItem = document.getElementById('menu-signout-item');
 
             if (orvixUser && orvixUser.verified) {
                 if (nameLabel) nameLabel.textContent = orvixUser.name || orvixUser.username || 'Student';
@@ -8054,13 +8131,11 @@
                     }
                 }
                 if (signInItem) signInItem.style.display = 'none';
-                if (signOutItem) signOutItem.style.display = 'flex';
             } else {
                 if (nameLabel) nameLabel.textContent = window.t('guest_name');
                 if (emailLabel) emailLabel.textContent = window.t('guest_sub');
                 if (avatarEl) avatarEl.innerHTML = getGenderDefaultAvatarSvg(null);
                 if (signInItem) signInItem.style.display = 'flex';
-                if (signOutItem) signOutItem.style.display = 'none';
             }
         }
 
@@ -8540,10 +8615,51 @@
             document.getElementById('orvix-settings-modal').style.display = 'none';
         };
 
+        const ORVIX_ACCENT_KEY = 'orvix_personal_accent_v1';
+        const ORVIX_ACCENT_PALETTE = ['#3b82f6', '#6366f1', '#10b981', '#f43f5e', '#f59e0b', '#8b5cf6', '#06b6d4'];
+        window.applyPersonalAccent = function(hex) {
+            const chosen = hex || localStorage.getItem(ORVIX_ACCENT_KEY) || (typeof CONFIG !== 'undefined' && CONFIG.themeColor) || '#3b82f6';
+            if (hex) localStorage.setItem(ORVIX_ACCENT_KEY, hex);
+            const darker = typeof darkenColor === 'function' ? darkenColor(chosen, 28) : chosen;
+            const grad = `linear-gradient(135deg, ${chosen} 0%, ${darker} 100%)`;
+            document.documentElement.style.setProperty('--accent-primary', chosen);
+            document.documentElement.style.setProperty('--accent-gradient', grad);
+            document.documentElement.style.setProperty('--msg-user-bg', grad);
+            const wrap = document.getElementById('set-accent-swatches');
+            if (wrap) {
+                wrap.querySelectorAll('button[data-accent]').forEach(btn => {
+                    const isSel = btn.dataset.accent.toLowerCase() === chosen.toLowerCase();
+                    btn.style.outline = isSel ? '2px solid #ffffff' : 'none';
+                    btn.style.outlineOffset = '2px';
+                    btn.style.transform = isSel ? 'scale(1.12)' : 'scale(1)';
+                });
+            }
+        };
+        window.setDarkModeFromSettings = function(isDark) {
+            const currentlyLight = document.body.classList.contains('light-mode');
+            if (isDark && currentlyLight && typeof window.toggleDarkMode === 'function') window.toggleDarkMode();
+            if (!isDark && !currentlyLight && typeof window.toggleDarkMode === 'function') window.toggleDarkMode();
+        };
+
         window.openOrvixSettings = function() {
             document.getElementById('menu-dropdown').classList.remove('active');
             const modal = document.getElementById('orvix-settings-modal');
             if (!modal) return;
+
+            const darkChk = document.getElementById('set-dark-mode');
+            if (darkChk) darkChk.checked = !document.body.classList.contains('light-mode');
+
+            const swWrap = document.getElementById('set-accent-swatches');
+            if (swWrap) {
+                const cur = localStorage.getItem(ORVIX_ACCENT_KEY) || (typeof CONFIG !== 'undefined' && CONFIG.themeColor) || '#3b82f6';
+                swWrap.innerHTML = ORVIX_ACCENT_PALETTE.map(c =>
+                    `<button type="button" data-accent="${c}" onclick="window.applyPersonalAccent('${c}')" style="width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,0.22);background:${c};cursor:pointer;transition:transform 0.15s ease;"></button>`
+                ).join('');
+                window.applyPersonalAccent(cur);
+            }
+
+            const signOutBtn = document.getElementById('settings-signout-btn');
+            if (signOutBtn) signOutBtn.style.display = (orvixUser && orvixUser.verified) ? 'block' : 'none';
 
             document.getElementById('set-auto-dl').checked = window.orvixSettings.autoDownload;
             document.getElementById('set-wifi-only').checked = window.orvixSettings.wifiOnly;
@@ -8554,6 +8670,144 @@
 
             modal.style.display = 'flex';
         };
+
+        // Casio fx-991EX Scientific Calculator Engine
+        (function () {
+            let expr = '';
+            let ansVal = 0;
+            let memVal = 0;
+            let shiftOn = false;
+            let degMode = true;
+            let lastVal = null;
+            let sdFraction = false;
+
+            const render = (resText) => {
+                const exprEl = document.getElementById('fx991-expr');
+                const resEl = document.getElementById('fx991-result');
+                const sEl = document.getElementById('fx991-ind-shift');
+                const mEl = document.getElementById('fx991-ind-mode');
+                const memEl = document.getElementById('fx991-ind-mem');
+                if (exprEl) exprEl.textContent = expr || '0';
+                if (resEl && resText !== undefined) resEl.textContent = resText;
+                if (sEl) sEl.style.display = shiftOn ? 'inline-block' : 'none';
+                if (mEl) mEl.textContent = degMode ? 'DEG' : 'RAD';
+                if (memEl) memEl.style.display = memVal !== 0 ? 'inline-block' : 'none';
+            };
+
+            const toFraction = (val) => {
+                if (!Number.isFinite(val) || Math.abs(val) > 1e7) return String(val);
+                const sign = val < 0 ? '-' : '';
+                const x = Math.abs(val);
+                let bestN = 1, bestD = 1, bestErr = Math.abs(x - 1);
+                for (let d = 1; d <= 500; d++) {
+                    const n = Math.round(x * d);
+                    const err = Math.abs(x - n / d);
+                    if (err < bestErr) { bestErr = err; bestN = n; bestD = d; }
+                    if (err < 1e-9) break;
+                }
+                if (bestErr > 1e-6 || bestD === 1) return String(val);
+                return `${sign}${bestN}⁄${bestD}`;
+            };
+
+            const fact = (n) => {
+                n = Math.floor(n);
+                if (n < 0 || n > 170) return NaN;
+                let r = 1;
+                for (let i = 2; i <= n; i++) r *= i;
+                return r;
+            };
+
+            window.openFx991Calculator = function () {
+                const menu = document.getElementById('menu-dropdown');
+                if (menu) menu.classList.remove('active');
+                const modal = document.getElementById('fx991-modal');
+                if (modal) modal.classList.add('active');
+                render();
+            };
+            window.closeFx991Calculator = function () {
+                const modal = document.getElementById('fx991-modal');
+                if (modal) modal.classList.remove('active');
+            };
+            window.fx991ToggleShift = function () { shiftOn = !shiftOn; render(); };
+            window.fx991ToggleDeg = function () { degMode = !degMode; render(); };
+            window.fx991ToggleSD = function () {
+                if (lastVal === null) return;
+                sdFraction = !sdFraction;
+                render(sdFraction ? toFraction(lastVal) : String(lastVal));
+            };
+            window.fx991Press = function (tok) {
+                if (shiftOn && tok === '-') { expr += '/100'; shiftOn = false; render(); return; }
+                expr += tok;
+                shiftOn = false;
+                render();
+            };
+            window.fx991Sci = function (fn) {
+                const s = shiftOn;
+                shiftOn = false;
+                if (fn === 'inv') expr += s ? 'fact(' : '^(-1)';
+                else if (fn === 'sqrt') expr += s ? 'cbrt(' : 'sqrt(';
+                else if (fn === 'sq') expr += s ? '^3' : '^2';
+                else if (fn === 'pow') expr += s ? '^(1/' : '^(';
+                else if (fn === 'log') expr += s ? '10^(' : 'log(';
+                else if (fn === 'ln') expr += s ? 'e^(' : 'ln(';
+                else if (fn === 'sin') expr += s ? 'asin(' : 'sin(';
+                else if (fn === 'cos') expr += s ? 'acos(' : 'cos(';
+                else if (fn === 'tan') expr += s ? 'atan(' : 'tan(';
+                else if (fn === 'pi') expr += s ? 'e' : 'π';
+                render();
+            };
+            window.fx991MemPlus = function () {
+                if (shiftOn) { expr += String(memVal); shiftOn = false; render(); return; }
+                if (lastVal !== null && Number.isFinite(lastVal)) memVal += lastVal;
+                render();
+            };
+            window.fx991Backspace = function () {
+                expr = expr.slice(0, -1);
+                render();
+            };
+            window.fx991Clear = function () {
+                expr = ''; lastVal = null; sdFraction = false; shiftOn = false;
+                render('0');
+            };
+            window.fx991Calculate = function () {
+                if (!expr) return;
+                try {
+                    const toRad = (v) => degMode ? (v * Math.PI / 180) : v;
+                    const fromRad = (v) => degMode ? (v * 180 / Math.PI) : v;
+                    const sin = (x) => Math.sin(toRad(x));
+                    const cos = (x) => Math.cos(toRad(x));
+                    const tan = (x) => Math.tan(toRad(x));
+                    const asin = (x) => fromRad(Math.asin(x));
+                    const acos = (x) => fromRad(Math.acos(x));
+                    const atan = (x) => fromRad(Math.atan(x));
+                    const log = (x) => Math.log10(x);
+                    const ln = (x) => Math.log(x);
+                    const sqrt = (x) => Math.sqrt(x);
+                    const cbrt = (x) => Math.cbrt(x);
+                    let js = expr
+                        .replace(/×10\^/g, '*10**')
+                        .replace(/×/g, '*')
+                        .replace(/÷/g, '/')
+                        .replace(/π/g, 'Math.PI')
+                        .replace(/\bAns\b/g, `(${ansVal})`)
+                        .replace(/\be\b/g, 'Math.E')
+                        .replace(/\^/g, '**');
+                    const openP = (js.match(/\(/g) || []).length;
+                    const closeP = (js.match(/\)/g) || []).length;
+                    if (openP > closeP) js += ')'.repeat(openP - closeP);
+                    const fnEval = new Function('sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'log', 'ln', 'sqrt', 'cbrt', 'fact', `return (${js});`);
+                    const out = fnEval(sin, cos, tan, asin, acos, atan, log, ln, sqrt, cbrt, fact);
+                    if (typeof out !== 'number' || !Number.isFinite(out)) throw new Error('Math Error');
+                    const rounded = Math.round(out * 1e12) / 1e12;
+                    ansVal = rounded;
+                    lastVal = rounded;
+                    sdFraction = false;
+                    render(String(rounded));
+                } catch (e) {
+                    render('Syntax/Math ERR');
+                }
+            };
+        })();
 
         window.closeOrvixSettings = function() {
             const modal = document.getElementById('orvix-settings-modal');
@@ -9598,59 +9852,114 @@
             let ty = 0;
             let startDist = 0;
             let startScale = 1;
+            let contentAnchorX = 0;
+            let contentAnchorY = 0;
+            let isPinching = false;
             let isPanning = false;
             let panStartX = 0;
             let panStartY = 0;
             let lastTap = 0;
 
-            const isScrollableStack = () => scrollEl.scrollHeight > scrollEl.clientHeight + 4;
-            targetEl.style.transformOrigin = isScrollableStack() ? 'top center' : 'center center';
+            targetEl.style.transformOrigin = '0 0';
             targetEl.style.willChange = 'transform';
 
-            const clampPan = () => {
-                if (currentScale <= 1.02) {
+            const clampTransform = () => {
+                const vw = scrollEl.clientWidth || 1;
+                const vh = scrollEl.clientHeight || 1;
+                const cw = targetEl.offsetWidth || vw;
+                const ch = targetEl.offsetHeight || vh;
+                if (currentScale <= 1.01) {
+                    currentScale = 1;
                     tx = 0;
                     ty = 0;
                     return;
                 }
-                const maxX = Math.max(0, (targetEl.offsetWidth * currentScale - scrollEl.clientWidth) / 2);
-                tx = Math.min(maxX, Math.max(-maxX, tx));
-                if (isScrollableStack()) {
-                    const minY = Math.min(0, -(targetEl.offsetHeight * (currentScale - 1)));
-                    ty = Math.min(0, Math.max(minY, ty));
+                const scaledW = cw * currentScale;
+                const scaledH = ch * currentScale;
+                if (scaledW <= vw) {
+                    tx = (vw - scaledW) / 2;
                 } else {
-                    const maxY = Math.max(0, (targetEl.offsetHeight * currentScale - scrollEl.clientHeight) / 2);
-                    ty = Math.min(maxY, Math.max(-maxY, ty));
+                    tx = Math.min(0, Math.max(vw - scaledW, tx));
+                }
+                if (scaledH <= vh) {
+                    ty = (vh - scaledH) / 2;
+                } else {
+                    ty = Math.min(0, Math.max(vh - scaledH, ty));
                 }
             };
 
+            const enterZoomMode = () => {
+                if (scrollEl.style.overflow !== 'hidden') {
+                    const st = scrollEl.scrollTop || 0;
+                    scrollEl.scrollTop = 0;
+                    scrollEl.style.overflow = 'hidden';
+                    ty = -st;
+                }
+            };
+
+            const exitZoomMode = () => {
+                const restoreScroll = Math.max(0, -ty);
+                currentScale = 1;
+                tx = 0;
+                ty = 0;
+                targetEl.style.transition = '';
+                targetEl.style.transform = '';
+                scrollEl.style.overflow = '';
+                scrollEl.style.overflowY = 'auto';
+                scrollEl.scrollTop = Math.min(Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight), restoreScroll);
+            };
+
             const applyTransform = (animate) => {
-                clampPan();
-                targetEl.style.transition = animate ? 'transform 0.2s ease' : '';
-                targetEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${currentScale.toFixed(3)})`;
+                clampTransform();
+                targetEl.style.transition = animate ? 'transform 0.2s cubic-bezier(0.22,1,0.36,1)' : '';
+                targetEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${currentScale.toFixed(4)})`;
                 if (animate) {
                     setTimeout(() => { targetEl.style.transition = ''; }, 210);
                 }
             };
 
             const getDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            const getMid = (t1, t2) => {
+                const rect = scrollEl.getBoundingClientRect();
+                return {
+                    x: (t1.clientX + t2.clientX) / 2 - rect.left,
+                    y: (t1.clientY + t2.clientY) / 2 - rect.top
+                };
+            };
 
             scrollEl.addEventListener('touchstart', (e) => {
                 if (e.touches.length === 2) {
                     isPanning = false;
-                    startDist = getDist(e.touches[0], e.touches[1]);
+                    isPinching = true;
+                    enterZoomMode();
+                    startDist = getDist(e.touches[0], e.touches[1]) || 1;
                     startScale = currentScale;
+                    const mid = getMid(e.touches[0], e.touches[1]);
+                    contentAnchorX = (mid.x - tx) / currentScale;
+                    contentAnchorY = (mid.y - ty) / currentScale;
                 } else if (e.touches.length === 1) {
+                    isPinching = false;
                     const now = Date.now();
                     if (now - lastTap < 280) {
-                        currentScale = currentScale > 1.05 ? 1 : 2;
-                        if (currentScale <= 1.02) { tx = 0; ty = 0; }
-                        applyTransform(true);
                         lastTap = 0;
+                        const rect = scrollEl.getBoundingClientRect();
+                        const tapX = e.touches[0].clientX - rect.left;
+                        const tapY = e.touches[0].clientY - rect.top;
+                        if (currentScale > 1.05) {
+                            exitZoomMode();
+                        } else {
+                            enterZoomMode();
+                            const anchorX = (tapX - tx) / currentScale;
+                            const anchorY = (tapY - ty) / currentScale;
+                            currentScale = 2.2;
+                            tx = tapX - anchorX * currentScale;
+                            ty = tapY - anchorY * currentScale;
+                            applyTransform(true);
+                        }
                         return;
                     }
                     lastTap = now;
-                    if (currentScale > 1.02) {
+                    if (currentScale > 1.01) {
                         isPanning = true;
                         panStartX = e.touches[0].clientX;
                         panStartY = e.touches[0].clientY;
@@ -9659,37 +9968,43 @@
             }, { passive: true });
 
             scrollEl.addEventListener('touchmove', (e) => {
-                if (e.touches.length === 2 && startDist > 0) {
+                if (e.touches.length === 2 && isPinching && startDist > 0) {
                     e.preventDefault();
                     const dist = getDist(e.touches[0], e.touches[1]);
-                    currentScale = Math.min(4, Math.max(1, startScale * (dist / startDist)));
+                    const nextScale = Math.min(4, Math.max(1, startScale * (dist / startDist)));
+                    const mid = getMid(e.touches[0], e.touches[1]);
+                    currentScale = nextScale;
+                    tx = mid.x - contentAnchorX * nextScale;
+                    ty = mid.y - contentAnchorY * nextScale;
                     applyTransform(false);
-                } else if (e.touches.length === 1 && isPanning && currentScale > 1.02) {
+                } else if (e.touches.length === 1 && isPanning && currentScale > 1.01) {
                     e.preventDefault();
                     const curX = e.touches[0].clientX;
                     const curY = e.touches[0].clientY;
-                    const stepDx = curX - panStartX;
-                    const stepDy = curY - panStartY;
+                    tx += curX - panStartX;
+                    ty += curY - panStartY;
                     panStartX = curX;
                     panStartY = curY;
-                    tx += stepDx;
-                    if (isScrollableStack()) {
-                        const prevScroll = scrollEl.scrollTop;
-                        const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
-                        const nextScroll = Math.min(maxScroll, Math.max(0, prevScroll - stepDy));
-                        const consumed = prevScroll - nextScroll;
-                        scrollEl.scrollTop = nextScroll;
-                        ty += (stepDy - consumed);
-                    } else {
-                        ty += stepDy;
-                    }
                     applyTransform(false);
                 }
             }, { passive: false });
 
             scrollEl.addEventListener('touchend', (e) => {
-                if (e.touches.length < 2) startDist = 0;
-                if (e.touches.length === 0) isPanning = false;
+                if (e.touches.length < 2) {
+                    isPinching = false;
+                    startDist = 0;
+                }
+                if (e.touches.length === 1 && currentScale > 1.01) {
+                    isPanning = true;
+                    panStartX = e.touches[0].clientX;
+                    panStartY = e.touches[0].clientY;
+                }
+                if (e.touches.length === 0) {
+                    isPanning = false;
+                    if (currentScale <= 1.02) {
+                        exitZoomMode();
+                    }
+                }
             }, { passive: true });
         }
 
@@ -10225,14 +10540,31 @@
         window.resetBot = function () { botNavStack = []; saveBotNavStack(); menuDropdown.classList.remove('active'); addMessage("🏠 Reset Bot", 'user'); botReply("Bot restarted. Please select a subject 👇", true); }
 window.enableNotifications = async function () {
     menuDropdown.classList.remove('active');
-    if (!('Notification' in window)) { showToast("Browser doesn't support notifications.", "error"); return; }
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') { showToast("❌ Permission Denied", "error"); return; }
     try {
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications) {
+            const PN = window.Capacitor.Plugins.PushNotifications;
+            const perm = await PN.checkPermissions();
+            if (perm.receive !== 'granted') {
+                const req = await PN.requestPermissions();
+                if (req.receive !== 'granted') {
+                    showToast("❌ Notification permission denied in Android settings", "error");
+                    return;
+                }
+            }
+            await setupFCMToken(auth ? auth.currentUser : null);
+            showToast("✅ Push Notifications Active", "success");
+            return;
+        }
+        if (!('Notification' in window)) {
+            showToast("Notifications are not supported on this device.", "error");
+            return;
+        }
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') { showToast("❌ Permission Denied", "error"); return; }
         await setupFCMToken(auth ? auth.currentUser : null);
         showToast("✅ Notifications Enabled", "success");
     } catch (e) {
-        showToast("❌ " + e.message, "error");
+        showToast("❌ " + (e?.message || 'Failed to enable notifications'), "error");
     }
 };        function compressImage(file, maxWidth, quality, callback) { const reader = new FileReader(); reader.readAsDataURL(file); reader.onload = (event) => { const img = new Image(); img.src = event.target.result; img.onload = () => { let width = img.width; let height = img.height; if (width > maxWidth) { height = Math.round((height * maxWidth) / width); width = maxWidth; } const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, width, height); callback(canvas.toDataURL('image/jpeg', quality)); }; }; }
         document.getElementById('admin-icon-upload').addEventListener('change', function (e) { const file = e.target.files[0]; if (file) { compressImage(file, 150, 0.7, (base64String) => { CONFIG.botImage = base64String; applyConfig(CONFIG); document.getElementById('admin-icon-remove').style.display = 'inline-block'; }); } });
@@ -10255,6 +10587,129 @@ window.enableNotifications = async function () {
         function adminTextDir(str) {
             return /[\u0600-\u06FF]/.test(String(str || '')) ? 'rtl' : 'ltr';
         }
+
+        function attachLongPress(el, onLongPress, durationMs = 550) {
+            if (!el || typeof onLongPress !== 'function') return;
+            let timer = null;
+            let startX = 0, startY = 0;
+            let triggered = false;
+            const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+            el.addEventListener('pointerdown', (e) => {
+                if (e.button && e.button !== 0) return;
+                triggered = false;
+                startX = e.clientX || 0;
+                startY = e.clientY || 0;
+                cancel();
+                timer = setTimeout(() => {
+                    timer = null;
+                    triggered = true;
+                    try { if (navigator.vibrate) navigator.vibrate(25); } catch (_) {}
+                    onLongPress(e);
+                }, durationMs);
+            });
+            el.addEventListener('pointermove', (e) => {
+                if (!timer) return;
+                if (Math.hypot((e.clientX || 0) - startX, (e.clientY || 0) - startY) > 12) cancel();
+            });
+            el.addEventListener('pointerup', cancel);
+            el.addEventListener('pointercancel', cancel);
+            el.addEventListener('pointerleave', cancel);
+            el.addEventListener('contextmenu', (e) => { e.preventDefault(); });
+            el.addEventListener('click', (e) => {
+                if (triggered) {
+                    triggered = false;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                }
+            }, true);
+        }
+
+        async function adminAuditApi(payload) {
+            const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+            let idToken = '';
+            const user = auth ? auth.currentUser : null;
+            if (user) { try { idToken = await user.getIdToken(true); } catch (e) {} }
+            const activeUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+            const res = await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/admin/audit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scopeKey,
+                    idToken,
+                    adminEmail: activeUser?.email || '',
+                    adminPassword: activeUser?.password || '',
+                    ...payload
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) throw new Error(data.error || 'Audit request failed');
+            return data;
+        }
+        window.logAdminAudit = function (auditAction, target, details, restoreData) {
+            adminAuditApi({ action: 'log', auditAction, target, details, restoreData: restoreData || null }).catch(() => {});
+        };
+        window.loadAdminAuditLog = async function () {
+            const listEl = document.getElementById('admin-audit-list');
+            if (!listEl) return;
+            listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:12px;">Loading audit log...</div>';
+            try {
+                const res = await adminAuditApi({ action: 'list' });
+                const entries = Array.isArray(res.entries) ? res.entries : [];
+                if (!entries.length) {
+                    listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:14px;">No admin activity recorded yet.</div>';
+                    return;
+                }
+                listEl.innerHTML = '';
+                entries.forEach(ent => {
+                    const row = document.createElement('div');
+                    row.className = 'data-item';
+                    row.style.cssText = 'flex-direction:column;align-items:stretch;gap:8px;margin-bottom:0;';
+                    const top = document.createElement('div');
+                    top.style.cssText = 'display:flex;justify-content:space-between;align-items:flex-start;gap:8px;';
+                    const info = document.createElement('div');
+                    info.style.cssText = 'flex:1;min-width:0;';
+                    const actColor = /DELETE/i.test(ent.action) ? '#f87171' : (/RESTORE/i.test(ent.action) ? '#4ade80' : '#60a5fa');
+                    info.innerHTML = `<div style="font-size:12px;font-weight:800;color:${actColor};">${escapeHtmlText(ent.action || 'CHANGE')} · ${escapeHtmlText(ent.target || '')}</div>`
+                        + `<div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">${escapeHtmlText(ent.details || '')}</div>`
+                        + `<div style="font-size:10.5px;color:#64748b;margin-top:3px;">${escapeHtmlText(ent.actor || 'admin')} · ${escapeHtmlText(ent.time || '')}</div>`;
+                    top.appendChild(info);
+                    if (ent.restoreData && !ent.restored) {
+                        const rBtn = document.createElement('button');
+                        rBtn.type = 'button';
+                        rBtn.className = 'btn-sm btn-edit';
+                        rBtn.style.cssText = 'margin:0;flex-shrink:0;';
+                        rBtn.textContent = 'Restore';
+                        rBtn.onclick = () => window.restoreAdminAuditEntry(ent.id);
+                        top.appendChild(rBtn);
+                    } else if (ent.restored) {
+                        const badge = document.createElement('span');
+                        badge.style.cssText = 'font-size:10px;color:#4ade80;font-weight:700;padding:3px 7px;border-radius:6px;background:rgba(34,197,94,0.12);';
+                        badge.textContent = 'Restored';
+                        top.appendChild(badge);
+                    }
+                    row.appendChild(top);
+                    listEl.appendChild(row);
+                });
+            } catch (e) {
+                listEl.innerHTML = `<div style="font-size:12px;color:#ef4444;text-align:center;padding:12px;">${escapeHtmlText(e.message || 'Failed to load audit log')}</div>`;
+            }
+        };
+        window.restoreAdminAuditEntry = async function (entryId) {
+            try {
+                const res = await adminAuditApi({ action: 'restore', entryId });
+                if (res.database) {
+                    database = res.database;
+                    CONFIG.database = res.database;
+                    saveToLocalStorage(CONFIG);
+                    renderAdminDataView();
+                    initSearchEngine();
+                }
+                showToast('✅ Item restored successfully', 'success');
+                await window.loadAdminAuditLog();
+            } catch (e) {
+                showToast('❌ Restore failed: ' + (e.message || 'error'), 'error');
+            }
+        };
 
         function renderAdminDataView() {
             const allowedSubjects = getAdminSubjects();
@@ -10290,11 +10745,7 @@ window.enableNotifications = async function () {
                         btn.textContent = sub;
                         btn.onclick = () => window.adminSelectSubject(sub);
                         if (!isRestricted) {
-                            const del = document.createElement('span');
-                            del.textContent = ' 🗑';
-                            del.style.cssText = 'margin-left:6px;opacity:0.75;font-size:11px;';
-                            del.onclick = (e) => { e.stopPropagation(); window.deleteAdminSubject(sub); };
-                            btn.appendChild(del);
+                            attachLongPress(btn, () => window.deleteAdminSubject(sub));
                         }
                         stripEl.appendChild(btn);
                     });
@@ -10322,14 +10773,8 @@ window.enableNotifications = async function () {
                         lbl.dir = adminTextDir(doc);
                         lbl.textContent = doc;
                         row.onclick = () => window.adminSelectDoctor(doc);
-                        const del = document.createElement('button');
-                        del.type = 'button';
-                        del.className = 'btn-sm btn-del';
-                        del.style.cssText = 'margin:0;padding:2px 6px;font-size:11px;flex-shrink:0;';
-                        del.textContent = '🗑';
-                        del.onclick = (e) => { e.stopPropagation(); window.deleteAdminDoctor(doc); };
+                        attachLongPress(row, () => window.deleteAdminDoctor(doc));
                         row.appendChild(lbl);
-                        row.appendChild(del);
                         docListEl.appendChild(row);
                     });
                 }
@@ -10367,14 +10812,8 @@ window.enableNotifications = async function () {
                         lbl.dir = adminTextDir(folder.name);
                         lbl.textContent = `📂 ${folder.name}`;
                         row.onclick = () => window.adminSelectFolder(folder.name);
-                        const del = document.createElement('button');
-                        del.type = 'button';
-                        del.className = 'btn-sm btn-del';
-                        del.style.cssText = 'margin:0;padding:2px 6px;font-size:11px;flex-shrink:0;';
-                        del.textContent = '🗑';
-                        del.onclick = (e) => { e.stopPropagation(); window.deleteAdminFolder(folder.name); };
+                        attachLongPress(row, () => window.deleteAdminFolder(folder.name));
                         row.appendChild(lbl);
-                        row.appendChild(del);
                         secListEl.appendChild(row);
                     });
                 }
@@ -10405,13 +10844,8 @@ window.enableNotifications = async function () {
                         nameEl.className = 'data-name';
                         nameEl.dir = adminTextDir(f.name);
                         nameEl.textContent = f.name;
-                        const del = document.createElement('button');
-                        del.type = 'button';
-                        del.className = 'btn-sm btn-del';
-                        del.textContent = '🗑';
-                        del.onclick = () => window.deleteAdminFile(f.name);
+                        attachLongPress(row, () => window.deleteAdminFile(f.name));
                         row.appendChild(nameEl);
-                        row.appendChild(del);
                         filesListEl.appendChild(row);
                     });
                 }
@@ -10447,6 +10881,7 @@ window.enableNotifications = async function () {
             inp.value = '';
             adminNavStack = [name];
             saveConfigToBin(CONFIG);
+            logAdminAudit('ADD_SUBJECT', name, `Created subject "${name}"`);
             renderAdminDataView();
         };
         window.adminCreateDoctor = function () {
@@ -10464,6 +10899,7 @@ window.enableNotifications = async function () {
             inp.value = '';
             adminNavStack = [sub, name];
             saveConfigToBin(CONFIG);
+            logAdminAudit('ADD_DOCTOR', `${sub} › ${name}`, `Added doctor "${name}" to ${sub}`);
             renderAdminDataView();
         };
         window.adminCreateFolder = function () {
@@ -10480,9 +10916,11 @@ window.enableNotifications = async function () {
             if (getAdminSubjects() !== null) return;
             showConfirmModal('Delete Subject', `Delete "${sub}" and all its contents?`, (ok) => {
                 if (!ok) return;
+                const snapshot = JSON.parse(JSON.stringify(database[sub] || { doctors: [] }));
                 delete database[sub];
                 if (adminNavStack[0] === sub) adminNavStack = [];
                 saveConfigToBin(CONFIG);
+                logAdminAudit('DELETE_SUBJECT', sub, `Deleted subject "${sub}"`, { kind: 'subject', subject: sub, payload: snapshot });
                 renderAdminDataView();
                 initSearchEngine();
             });
@@ -10494,38 +10932,46 @@ window.enableNotifications = async function () {
             if (allowed && !allowed.includes(sub)) return;
             showConfirmModal('Delete Doctor', `Delete "${doc}" from ${sub}?`, (ok) => {
                 if (!ok) return;
+                const snapshot = JSON.parse(JSON.stringify(database[sub][doc] || { root: [] }));
                 database[sub].doctors = (database[sub].doctors || []).filter(d => d !== doc);
                 delete database[sub][doc];
                 if (adminNavStack[1] === doc) adminNavStack = [sub];
                 saveConfigToBin(CONFIG);
+                logAdminAudit('DELETE_DOCTOR', `${sub} › ${doc}`, `Deleted doctor "${doc}" from ${sub}`, { kind: 'doctor', subject: sub, doctor: doc, payload: snapshot });
                 renderAdminDataView();
                 initSearchEngine();
             });
         };
         window.deleteAdminFolder = function (folderName) {
             const sub = adminNavStack[0];
+            const doc = adminNavStack[1];
             const allowed = getAdminSubjects();
             if (allowed && !allowed.includes(sub)) return;
             showConfirmModal('Delete Folder', `Delete folder "${folderName}" and its contents?`, (ok) => {
                 if (!ok) return;
                 const list = getAdminCurrentContent();
                 const idx = list.findIndex(it => it && it.type === 'folder' && it.name === folderName);
-                if (idx !== -1) list.splice(idx, 1);
+                let snapshot = null;
+                if (idx !== -1) { snapshot = JSON.parse(JSON.stringify(list[idx])); list.splice(idx, 1); }
                 saveConfigToBin(CONFIG);
+                if (snapshot) logAdminAudit('DELETE_FOLDER', `${sub} › ${doc} › ${folderName}`, `Deleted folder "${folderName}"`, { kind: 'folder', subject: sub, doctor: doc, folderPath: adminNavStack.slice(2), payload: snapshot });
                 renderAdminDataView();
                 initSearchEngine();
             });
         };
         window.deleteAdminFile = function (fileName) {
             const sub = adminNavStack[0];
+            const doc = adminNavStack[1];
             const allowed = getAdminSubjects();
             if (allowed && !allowed.includes(sub)) return;
             showConfirmModal('Delete File', `Delete file "${fileName}"?`, (ok) => {
                 if (!ok) return;
                 const list = getAdminCurrentContent();
                 const idx = list.findIndex(it => it && it.type !== 'folder' && it.name === fileName);
-                if (idx !== -1) list.splice(idx, 1);
+                let snapshot = null;
+                if (idx !== -1) { snapshot = JSON.parse(JSON.stringify(list[idx])); list.splice(idx, 1); }
                 saveConfigToBin(CONFIG);
+                if (snapshot) logAdminAudit('DELETE_FILE', `${[sub, doc, ...adminNavStack.slice(2), fileName].join(' › ')}`, `Deleted file "${fileName}"`, { kind: 'file', subject: sub, doctor: doc, folderPath: adminNavStack.slice(2), payload: snapshot });
                 renderAdminDataView();
                 initSearchEngine();
             });
@@ -10556,6 +11002,7 @@ window.enableNotifications = async function () {
                 if (database[name]) return showToast("Subject exists", "error");
                 database[name] = { doctors: [] };
                 saveConfigToBin(CONFIG);
+                logAdminAudit('ADD_SUBJECT', name, `Created subject "${name}"`);
                 renderAdminDataView();
                 nameInput.value = '';
                 return;
@@ -10568,6 +11015,7 @@ window.enableNotifications = async function () {
                 database[sub].doctors.push(name);
                 database[sub][name] = { root: [] };
                 saveConfigToBin(CONFIG);
+                logAdminAudit('ADD_DOCTOR', `${sub} › ${name}`, `Added doctor "${name}" to ${sub}`);
                 renderAdminDataView();
                 nameInput.value = '';
                 return;
@@ -10581,6 +11029,7 @@ window.enableNotifications = async function () {
                 const newFolder = { id: Date.now().toString(36), name: name, ts: Date.now(), type: 'folder', children: [] };
                 currentList.push(newFolder);
                 saveConfigToBin(CONFIG);
+                logAdminAudit('ADD_FOLDER', `${adminNavStack.join(' › ')} › ${name}`, `Created folder "${name}"`);
                 renderAdminDataView();
                 nameInput.value = '';
                 initSearchEngine();
@@ -10637,6 +11086,7 @@ window.enableNotifications = async function () {
                 const currentList = getAdminCurrentContent();
                 currentList.push(newItem);
                 saveConfigToBin(CONFIG);
+                logAdminAudit('UPLOAD_FILE', `${adminNavStack.join(' › ')} › ${fileName}`, `Uploaded file "${fileName}"`);
                 renderAdminDataView();
                 nameInput.value = '';
                 fileInput.value = '';
@@ -10814,7 +11264,7 @@ window.enableNotifications = async function () {
                     img.onerror = () => { chatArea.style.backgroundImage = `url('${DEFAULT_BG_URL}')`; };
                     img.src = DEFAULT_BG_URL;
                 }
-            } else chatArea.style.backgroundImage = "none"; document.documentElement.style.setProperty('--font-en', CONFIG.englishFont || "'Inter', sans-serif"); document.documentElement.style.setProperty('--font-ar', CONFIG.arabicFont || "'Cairo', sans-serif"); const primaryHex = CONFIG.themeColor || "#3b82f6"; const botColorHex = CONFIG.botMsgColor || "#ffffff"; const botRgb = hexToRgb(botColorHex); document.documentElement.style.setProperty('--accent-primary', primaryHex); const darkerHex = darkenColor(primaryHex, 30); const userGradient = `linear-gradient(135deg, ${primaryHex} 0%, ${darkerHex} 100%)`; document.documentElement.style.setProperty('--accent-gradient', userGradient); document.documentElement.style.setProperty('--msg-user-bg', userGradient); if (botRgb) document.documentElement.style.setProperty('--msg-bot-bg', `rgba(${botRgb.r}, ${botRgb.g}, ${botRgb.b}, 0.1)`); if (CONFIG.appName || CONFIG.appIcon) updateDynamicManifest(CONFIG.appName, CONFIG.appIcon); window.updateAuthUI(); renderKeyboard(); checkAndShowBroadcast();
+            } else chatArea.style.backgroundImage = "none"; document.documentElement.style.setProperty('--font-en', CONFIG.englishFont || "'Inter', sans-serif"); document.documentElement.style.setProperty('--font-ar', CONFIG.arabicFont || "'Cairo', sans-serif"); const primaryHex = CONFIG.themeColor || "#3b82f6"; document.documentElement.style.setProperty('--accent-primary', primaryHex); const darkerHex = darkenColor(primaryHex, 30); const userGradient = `linear-gradient(135deg, ${primaryHex} 0%, ${darkerHex} 100%)`; document.documentElement.style.setProperty('--accent-gradient', userGradient); if (typeof window.applyPersonalAccent === 'function') window.applyPersonalAccent(); if (CONFIG.appName || CONFIG.appIcon) updateDynamicManifest(CONFIG.appName, CONFIG.appIcon); window.updateAuthUI(); renderKeyboard(); checkAndShowBroadcast();
             const lastSeenNotif = localStorage.getItem(scopedStorageKey('uniBot_lastSeenNotif')); if (CONFIG.recentUpdates && CONFIG.recentUpdates.length > 0) { const latestUpdate = CONFIG.recentUpdates[0]; if (!lastSeenNotif || parseInt(latestUpdate.timestamp) > parseInt(lastSeenNotif)) { showVisualAlertWithBody(`📢 ${latestUpdate.doctor} (${latestUpdate.subject}):\n${latestUpdate.message || "New notification available"}`); localStorage.setItem(scopedStorageKey('uniBot_lastSeenNotif'), latestUpdate.timestamp); } } if (CONFIG.activeAlerts && CONFIG.activeAlerts.length > 0) { CONFIG.activeAlerts.forEach(alert => { const seenAlerts = JSON.parse(localStorage.getItem(scopedStorageKey('uniBot_seenAlerts')) || '[]'); if (!seenAlerts.includes(alert.id)) { showVisualAlertWithBody(`🔔 Reminder (${alert.subject} - ${alert.doctor}):\n${alert.message}`); seenAlerts.push(alert.id); localStorage.setItem(scopedStorageKey('uniBot_seenAlerts'), JSON.stringify(seenAlerts)); } }); }
         }
         function checkAndShowBroadcast() {
@@ -10828,8 +11278,7 @@ window.enableNotifications = async function () {
                 const bodyDir = /[\u0600-\u06FF]/.test(bcBody) ? 'rtl' : 'ltr';
                 slot.innerHTML = `
                     <div class="home-broadcast-banner" onclick="window.markBroadcastRead()">
-                        <div class="home-broadcast-icon">📣</div>
-                        <div class="home-broadcast-body">
+                        <div class="home-broadcast-body" style="width:100%;">
                             <div class="home-broadcast-title" dir="${titleDir}" style="text-align:${titleDir === 'rtl' ? 'right' : 'left'};">${escapeHtmlText(bcTitle)}</div>
                             <div class="home-broadcast-text" dir="${bodyDir}" style="text-align:${bodyDir === 'rtl' ? 'right' : 'left'};">${escapeHtmlText(bcBody)}</div>
                         </div>
@@ -10874,23 +11323,15 @@ window.enableNotifications = async function () {
             document.getElementById('admin-icon-remove').style.display = CONFIG.botImage ? 'inline-block' : 'none';
             document.getElementById('admin-bg-url').value = (CONFIG.bgImage && !CONFIG.bgImage.startsWith('data:')) ? CONFIG.bgImage : "";
             document.getElementById('admin-bg-remove').style.display = (CONFIG.bgImage && CONFIG.bgImage.startsWith('data:')) ? 'inline-block' : 'none';
-            const plainWelcome = String(CONFIG.welcomeMessage || '')
-                .replace(/<br\s*\/?>/gi, '\n')
-                .replace(/<[^>]+>/g, '')
-                .replace(/\{botName\}/g, CONFIG.botName || '')
-                .replace(/\{name\}/g, '')
-                .trim();
-            document.getElementById('admin-msg-welcome').value = plainWelcome;
 
             const isOwner = isOwnerUser();
             const isScopeAdmin = isScopeAdminUser();
             const canManageScope = isOwner || isScopeAdmin;
             const canManageGrades = hasAdminAccess();
 
-            document.getElementById('owner-admin-section').style.display = isOwner ? 'block' : 'none';
             document.getElementById('owner-typography-section').style.display = isOwner ? 'block' : 'none';
             document.getElementById('owner-theme-section').style.display = isOwner ? 'block' : 'none';
-            ['nav-0', 'nav-2', 'nav-6', 'nav-7', 'nav-9'].forEach(id => {
+            ['nav-0', 'nav-2', 'nav-6', 'nav-7', 'nav-9', 'nav-11'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = canManageScope ? 'flex' : 'none';
             });
@@ -10903,9 +11344,7 @@ window.enableNotifications = async function () {
             if (nav10) nav10.style.display = isOwner ? 'flex' : 'none';
 
             gtRenderAdminConfig();
-            renderAdminList();
             document.getElementById('color-primary-input').value = CONFIG.themeColor || "#3b82f6";
-            document.getElementById('color-bot-input').value = CONFIG.botMsgColor || "#ffffff";
 
             if (CONFIG.generalBroadcast && CONFIG.generalBroadcast.active) {
                 document.getElementById('broadcast-title').value = CONFIG.generalBroadcast.title;
@@ -10928,7 +11367,7 @@ window.enableNotifications = async function () {
         window.closeAdminPanel = function () { document.getElementById('admin-modal').classList.remove('active'); startSync(); fetchConfig(); }
         window.switchAdminTab = function (index) {
             if (index === currentAdminTab && !window._adminTabSwitchTimer) return;
-            const tabs = ['settings', 'notifications', 'broadcast', 'data', 'manifest', 'grades', 'poll', 'quicklinks', 'ops', 'chatmembers', 'admins'];
+            const tabs = ['settings', 'notifications', 'broadcast', 'data', 'manifest', 'grades', 'poll', 'quicklinks', 'ops', 'chatmembers', 'admins', 'audit'];
             if (index < 0 || index > tabs.length - 1) return;
             if (window._adminTabSwitchTimer) { clearTimeout(window._adminTabSwitchTimer); window._adminTabSwitchTimer = null; }
             const direction = index > currentAdminTab ? 'left' : 'right';
@@ -10972,6 +11411,7 @@ window.enableNotifications = async function () {
                 if (index === 8 && typeof window.refreshOpsStats === 'function') window.refreshOpsStats();
                 if (index === 9 && typeof window.loadChatMembers === 'function') window.loadChatMembers();
                 if (index === 10 && typeof window.admInitManagement === 'function') window.admInitManagement();
+                if (index === 11 && typeof window.loadAdminAuditLog === 'function') window.loadAdminAuditLog();
             }, duration);
         };
         window.saveAdminSettings = function () {
@@ -10982,18 +11422,17 @@ window.enableNotifications = async function () {
                 botText: document.getElementById('admin-bot-status').value.trim() || defaultConfig.botStatus,
                 botImage: CONFIG.botImage,
                 bgImage: CONFIG.bgImage,
-                welcomeMessage: document.getElementById('admin-msg-welcome').value.trim(),
                 admins: CONFIG.admins || [],
                 subjectAdmins: CONFIG.subjectAdmins || {},
                 database: database,
                 englishFont: document.getElementById('select-en-font').value,
                 arabicFont: document.getElementById('select-ar-font').value,
-                themeColor: document.getElementById('color-primary-input').value,
-                botMsgColor: document.getElementById('color-bot-input').value
+                themeColor: document.getElementById('color-primary-input').value
             };
             CONFIG = { ...CONFIG, ...newConfig };
             applyConfig(CONFIG);
             saveConfigToBin(newConfig);
+            showToast('✅ Settings saved', 'success');
         };
         function renderAdminList() {
             const container = document.getElementById('admin-list-container');
@@ -11203,14 +11642,26 @@ window.enableNotifications = async function () {
             window.admOnLevelChange();
             const listEl = document.getElementById('adm-current-list');
             if (!listEl) return;
-            const rows = [];
-            st.admins.forEach(em => {
-                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#4ade80;">Whole Scope Admin</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','scope')">🗑</button></div>`);
+            listEl.innerHTML = '';
+            const entries = [
+                ...st.admins.map(em => ({ em, level: 'scope', label: 'Whole Scope Admin', color: '#4ade80' })),
+                ...Object.entries(st.subjectAdmins).map(([em, subs]) => ({ em, level: 'subject', label: `Subjects: ${subs.join(', ')}`, color: '#fbbf24' }))
+            ];
+            if (!entries.length) {
+                listEl.innerHTML = '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:12px;">No scope/subject admins assigned.</div>';
+                return;
+            }
+            entries.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'data-item';
+                row.innerHTML = `<span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${escapeHtmlText(item.em)}</span><span style="font-size:11px;color:${item.color};">${escapeHtmlText(item.label)}</span></span>`;
+                attachLongPress(row, () => {
+                    showConfirmModal('Revoke Admin', `Remove ${item.em} from ${scopeKey}?`, (ok) => {
+                        if (ok) window.admRemoveAdmin(scopeKey, item.em, item.level);
+                    });
+                });
+                listEl.appendChild(row);
             });
-            Object.entries(st.subjectAdmins).forEach(([em, subs]) => {
-                rows.push(`<div class="data-item"><span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${em}</span><span style="font-size:11px;color:#fbbf24;">Subjects: ${subs.join(', ')}</span></span><button class="btn-sm btn-del" onclick="window.admRemoveAdmin('${scopeKey}','${em}','subject')">🗑</button></div>`);
-            });
-            listEl.innerHTML = rows.length ? rows.join('') : '<div style="color:#94a3b8;font-size:13px;text-align:center;padding:12px;">No scope/subject admins assigned.</div>';
         };
         async function admPersistScope(scopeKey, st) {
             st.parsed.admins = st.admins;
