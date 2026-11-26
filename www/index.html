@@ -38,7 +38,7 @@
 
     <style>
         :root {
-            --safe-area-top: env(safe-area-inset-top, 0px);
+            --safe-area-top: max(env(safe-area-inset-top, 0px), 28px);
             --safe-area-bottom: env(safe-area-inset-bottom, 0px);
             --bg-dark: #0b1220;
             --bg-surface: #111a2e;
@@ -6739,8 +6739,8 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid rgba(148,163,184,0.14); padding-bottom: 10px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <div>
-                        <h3 style="margin: 0; color: #f8fafc; font-size: 16px; font-weight: 800;">ملفاتي المحملة (أوفلاين)</h3>
-                        <div style="font-size: 11px; color: #4ade80;">تعمل بدون إنترنت بنسبة 100%</div>
+                        <h3 style="margin: 0; color: #f8fafc; font-size: 16px; font-weight: 800;">Offline Files</h3>
+                        <div style="font-size: 11px; color: #4ade80;">100% available without internet</div>
                     </div>
                 </div>
                 <span onclick="window.closeOfflineFilesModal()" style="font-size: 22px; cursor: pointer; color: #94a3b8; padding: 4px;">×</span>
@@ -6818,7 +6818,6 @@
                 <div class="menu-item" onclick="window.openAttendanceModal()"><span data-i18n="menu_attendance">Attendance</span></div>
                 <div class="menu-item" onclick="window.openFavoritesModal()"><span data-i18n="menu_favorites">Favorites</span></div>
                 <div class="menu-item" onclick="window.openGradeTracker()"><span data-i18n="menu_grades">Grade Tracker</span></div>
-                <div class="menu-item" onclick="window.enableNotifications()"><span data-i18n="menu_notifications">Notification Settings</span></div>
                 <div class="menu-item" onclick="window.openQuickLinksModal()"><span data-i18n="menu_quick_links">Quick Links</span></div>
                 <div class="menu-item" onclick="window.openSchedule()"><span data-i18n="menu_schedule">Scheduler</span></div>
                 <div class="menu-item" onclick="window.openFx991Calculator()"><span data-i18n="menu_calc">Scientific Calculator</span></div>
@@ -6830,7 +6829,7 @@
                 <div class="menu-item" onclick="window.openWeeklyTasksModal()"><span data-i18n="menu_weekly">Weekly Tasks</span></div>
 
                 <div class="menu-divider"></div>
-                <div class="menu-item" onclick="window.openOrvixSettings()"><span>⚙️</span> <span data-i18n="menu_settings">Settings</span></div>
+                <div class="menu-item" onclick="window.openOrvixSettings()"><span data-i18n="menu_settings">Settings</span></div>
                 <div class="menu-item admin-entry" id="menu-admin-panel-item" onclick="window.openAdminPanel()" style="display: none;">
                     <span data-i18n="menu_admin">Admin Panel</span>
                 </div>
@@ -7016,7 +7015,7 @@
         <!-- ============================= -->
         <!-- === FX-991 CALCULATOR MODAL === -->
         <div class="grade-modal-container" id="fx991-modal" style="background:#0f172a;">
-            <div class="grade-header" style="padding:12px 16px;background:#111827;border-bottom:1px solid rgba(148,163,184,0.16);">
+            <div class="grade-header" style="background:#111827;border-bottom:1px solid rgba(148,163,184,0.16);">
                 <div class="grade-header-left">
                     <h2 style="font-size:15px;letter-spacing:0.4px;" data-i18n="calc_title">CASIO fx-991EX</h2>
                     <div class="grade-welcome" style="font-size:11px;color:#94a3b8;" data-i18n="calc_sub">Natural-V.P.A.M. Scientific</div>
@@ -7381,7 +7380,7 @@
                 </div>
             </div>
             <div id="tab-quicklinks" class="tab-content">
-                <div class="admin-section-title" style="color:#3b82f6;">🔗 Quick Links</div>
+                <div class="admin-section-title" style="color:#3b82f6;">Quick Links</div>
 
                 <div class="form-group">
                     <label class="form-label">Icon</label>
@@ -7443,7 +7442,7 @@
                         End VOTE</button>
                 </div>
 
-                <div class="admin-section-title" style="color:#6366f1;">🗳️ New VOTE </div>
+                <div class="admin-section-title" style="color:#6366f1;">New Vote</div>
 
                 <div class="form-group">
                     <label class="form-label"> VOTE Question</label>
@@ -7558,7 +7557,7 @@
                 </div>
             </div>
             <div id="tab-ops" class="tab-content">
-                <div class="admin-section-title" style="color:#22d3ee;">🛠️ Operations & Management</div>
+                <div class="admin-section-title" style="color:#22d3ee;">Operations &amp; Management</div>
                 <p style="font-size:12px;color:#94a3b8;margin-bottom:12px;">Scope-level admin statistics and quick
                     maintenance actions.</p>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
@@ -7588,7 +7587,7 @@
                 <button class="btn-delete" onclick="window.clearScopeSeenAlerts()">Clear Seen Alerts (Local)</button>
             </div>
             <div id="tab-chatmembers" class="tab-content">
-                <div class="admin-section-title" style="color:#22d3ee;">💬 Chat Members</div>
+                <div class="admin-section-title" style="color:#22d3ee;">Chat Members</div>
                 <p style="font-size:12px;color:#94a3b8;margin-bottom:12px;">بيانات الطلبة المنضمين للشات.</p>
                 <button class="btn-save" style="width:auto;padding:8px 16px;margin-bottom:12px;"
                     onclick="window.loadChatMembers()">🔄 Refresh</button>
@@ -9178,6 +9177,21 @@
                         });
                         PN.addListener('pushNotificationReceived', (notif) => {
                             showToast((notif.title ? notif.title + ': ' : '') + (notif.body || ''), 'info');
+                        });
+                        PN.addListener('pushNotificationActionPerformed', (action) => {
+                            try {
+                                const d = action?.notification?.data || {};
+                                if (d.type === 'new_file') {
+                                    if (typeof window.openNewFilesPanel === 'function') window.openNewFilesPanel();
+                                } else if (d.type === 'doctor_notif') {
+                                    if (d.subject && typeof window.selectHomeSubject === 'function') window.selectHomeSubject(d.subject);
+                                    if (d.doctor && typeof window.selectHomeDoctor === 'function') window.selectHomeDoctor(d.doctor);
+                                    if (typeof window.selectHomeSection === 'function') window.selectHomeSection('🔔 Notifications');
+                                } else if (d.type === 'broadcast') {
+                                    if (typeof fetchConfig === 'function') fetchConfig();
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }
+                            } catch (_) {}
                         });
                         if (typeof PN.createChannel === 'function') {
                             PN.createChannel({
@@ -11695,6 +11709,19 @@ window.enableNotifications = async function () {
             if (!email || !email.includes('@')) return admSetStatus('Enter a valid email.', true);
             const st = _admScopeCache[scopeKey] || { parsed: {}, admins: [], subjectAdmins: {} };
             if (level === 'scope') {
+                CONFIG.subjectAdmins = { ...st.subjectAdmins };
+                saveToLocalStorage(CONFIG);
+            }
+        }
+        window.admSaveAdmin = async function () {
+            if (!isOwnerUser()) return;
+            const scopeKey = document.getElementById('adm-scope-select')?.value || '';
+            const email = (document.getElementById('adm-email-input')?.value || '').trim().toLowerCase();
+            const level = document.getElementById('adm-level-select')?.value || 'scope';
+            if (!scopeKey) return admSetStatus('Select a scope first.', true);
+            if (!email || !email.includes('@')) return admSetStatus('Enter a valid email.', true);
+            const st = _admScopeCache[scopeKey] || { parsed: {}, admins: [], subjectAdmins: {} };
+            if (level === 'scope') {
                 if (!st.admins.includes(email)) st.admins.push(email);
                 delete st.subjectAdmins[email];
             } else {
@@ -11730,11 +11757,11 @@ window.enableNotifications = async function () {
         window.populateNotifSubjects = function () { const select = document.getElementById('notif-subject-select'); select.innerHTML = '<option value="">-- Select Subject --</option>'; const _allSubs = Object.keys(database); const _allowedSubs = getAdminSubjects(); const subjects = _allowedSubs ? _allSubs.filter(s => _allowedSubs.includes(s)) : _allSubs; subjects.forEach(sub => { const opt = document.createElement('option'); opt.value = sub; opt.innerText = sub; select.appendChild(opt); }); };
         window.populateNotifDoctors = function () { const subject = document.getElementById('notif-subject-select').value; const docSelect = document.getElementById('notif-doctor-select'); docSelect.innerHTML = '<option value="">-- Select Doctor --</option>'; if (subject && database[subject] && database[subject].doctors) { database[subject].doctors.forEach(doc => { const opt = document.createElement('option'); opt.value = doc; opt.innerText = doc; docSelect.appendChild(opt); }); } window.loadNotifPreview(); };
         window.loadNotifPreview = function () { };
-        window.sendDoctorNotification = function () { const subject = document.getElementById('notif-subject-select').value; const doctor = document.getElementById('notif-doctor-select').value; const message = document.getElementById('notif-message-text').value.trim(); if (!subject || !doctor || !message) return showToast("Please fill all fields", "error"); const day = document.getElementById('notif-day-select').value; const time = document.getElementById('notif-time-input').value; const fullDate = Date.now(); const updateId = fullDate.toString() + "_" + Math.random().toString(36).substr(2, 5); const docRoot = database[subject][doctor].root || []; let notifFolder = docRoot.find(f => f.name === "🔔 Notifications" && f.type === 'folder'); if (!notifFolder) { notifFolder = { id: 'def_notif', name: "🔔 Notifications", type: "folder", children: [] }; docRoot.push(notifFolder); } notifFolder.children.unshift({ id: updateId, name: message, date: new Date().toLocaleString(), type: "notif", fullDate: fullDate }); if (!CONFIG.recentUpdates) CONFIG.recentUpdates = []; CONFIG.recentUpdates.unshift({ id: updateId, doctor: doctor, subject: subject, timestamp: fullDate, message: message }); if (CONFIG.recentUpdates.length > 5) CONFIG.recentUpdates = CONFIG.recentUpdates.slice(0, 5); CONFIG.latestNotificationUpdate = fullDate; CONFIG.database = database; if (day !== "" && time !== "") { if (!CONFIG.schedules) CONFIG.schedules = []; CONFIG.schedules.push({ id: 'sched_' + Date.now(), subject: subject, doctor: doctor, message: message, day: parseInt(day), time: time, active: true, lastTriggered: 0 }); } const saveBtn = document.querySelector('#tab-notifications .btn-send'); saveBtn.innerText = "Sending..."; saveBtn.disabled = true; saveConfigToBin(CONFIG).then(() => { showToast("✅ Notification Scheduled Successfully", "success"); document.getElementById('notif-message-text').value = ""; document.getElementById('notif-day-select').value = ""; document.getElementById('notif-time-input').value = ""; saveBtn.innerText = "Send Notification"; saveBtn.disabled = false; fetchConfig(); }).catch(err => { showToast("❌ Error: " + err.message, "error"); saveBtn.innerText = "Send Notification"; saveBtn.disabled = false; }); };
+        window.sendDoctorNotification = function () { const subject = document.getElementById('notif-subject-select').value; const doctor = document.getElementById('notif-doctor-select').value; const message = document.getElementById('notif-message-text').value.trim(); if (!subject || !doctor || !message) return showToast("Please fill all fields", "error"); const day = document.getElementById('notif-day-select').value; const time = document.getElementById('notif-time-input').value; const fullDate = Date.now(); const updateId = fullDate.toString() + "_" + Math.random().toString(36).substr(2, 5); const docRoot = database[subject][doctor].root || []; let notifFolder = docRoot.find(f => f.name === "🔔 Notifications" && f.type === 'folder'); if (!notifFolder) { notifFolder = { id: 'def_notif', name: "🔔 Notifications", type: "folder", children: [] }; docRoot.push(notifFolder); } notifFolder.children.unshift({ id: updateId, name: message, date: new Date().toLocaleString(), type: "notif", fullDate: fullDate }); if (!CONFIG.recentUpdates) CONFIG.recentUpdates = []; CONFIG.recentUpdates.unshift({ id: updateId, doctor: doctor, subject: subject, timestamp: fullDate, message: message }); if (CONFIG.recentUpdates.length > 5) CONFIG.recentUpdates = CONFIG.recentUpdates.slice(0, 5); CONFIG.latestNotificationUpdate = fullDate; CONFIG.database = database; if (day !== "" && time !== "") { if (!CONFIG.schedules) CONFIG.schedules = []; CONFIG.schedules.push({ id: 'sched_' + Date.now(), subject: subject, doctor: doctor, message: message, day: parseInt(day), time: time, active: true, lastTriggered: 0 }); } const saveBtn = document.querySelector('#tab-notifications .btn-send'); saveBtn.innerText = "Sending..."; saveBtn.disabled = true; saveConfigToBin(CONFIG).then(() => { sendFCMToAllUsers(`📢 ${subject} — ${doctor}`, message, { type: 'doctor_notif', subject, doctor }); showToast("✅ Notification Sent", "success"); document.getElementById('notif-message-text').value = ""; document.getElementById('notif-day-select').value = ""; document.getElementById('notif-time-input').value = ""; saveBtn.innerText = "Send Notification"; saveBtn.disabled = false; fetchConfig(); }).catch(err => { showToast("❌ Error: " + err.message, "error"); saveBtn.innerText = "Send Notification"; saveBtn.disabled = false; }); };
         window.saveBroadcast = function () {
             proceedBroadcastSave();
         };
-        function proceedBroadcastSave() { const title = document.getElementById('broadcast-title').value.trim(); const body = document.getElementById('broadcast-body').value.trim(); if (!title || !body) return showToast("Please enter title and body", "error"); CONFIG.generalBroadcast = { active: true, title: title, body: body, timestamp: Date.now() }; const saveBtn = document.querySelector('#tab-broadcast .btn-save'); saveBtn.innerText = "Posting..."; saveConfigToBin(CONFIG).then(() => { showToast("✅ Broadcast Posted", "success"); saveBtn.innerText = "Post Broadcast"; checkAndShowBroadcast(); fetchConfig(); }).catch(err => { showToast("❌ Error: " + err.message, "error"); saveBtn.innerText = "Post Broadcast"; }); }
+        function proceedBroadcastSave() { const title = document.getElementById('broadcast-title').value.trim(); const body = document.getElementById('broadcast-body').value.trim(); if (!title || !body) return showToast("Please enter title and body", "error"); CONFIG.generalBroadcast = { active: true, title: title, body: body, timestamp: Date.now() }; const saveBtn = document.querySelector('#tab-broadcast .btn-save'); saveBtn.innerText = "Posting..."; saveConfigToBin(CONFIG).then(() => { sendFCMToAllUsers(`📣 ${title}`, body, { type: 'broadcast' }); showToast("✅ Broadcast Posted", "success"); saveBtn.innerText = "Post Broadcast"; checkAndShowBroadcast(); fetchConfig(); }).catch(err => { showToast("❌ Error: " + err.message, "error"); saveBtn.innerText = "Post Broadcast"; }); }
         window.deleteBroadcast = function () {
             proceedBroadcastDelete();
         };
@@ -12086,14 +12113,13 @@ window.enableNotifications = async function () {
                 sendToggleToSW(state);
                 showToast(state ? "✅ New Files Alerts ON" : "🔕 New Files Alerts OFF", "info");
                 // Sync to Firebase (logged-in or anonymous device)
-                const user = auth.currentUser;
-                const anonKey = localStorage.getItem('fcm_anon_key');
-                const safeKey = user ? user.email.replace(/\./g, '_') : anonKey;
+                const safeKey = typeof getPushIdentityKey === 'function' ? getPushIdentityKey() : (localStorage.getItem('fcm_anon_key') || '');
                 if (safeKey) {
                     (async () => {
                         let q = '';
+                        const user = auth && auth.currentUser;
                         if (user) { try { q = '?auth=' + await user.getIdToken(); } catch (e) { } }
-                        fetch(`${FIREBASE_DB_URL}/userTokens/${safeKey}/newFilesEnabled.json${q}`, {
+                        fetch(`${FIREBASE_DB_URL}/userTokens/${encodeURIComponent(safeKey)}/newFilesEnabled.json${q}`, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify(state)
@@ -12110,7 +12136,7 @@ window.enableNotifications = async function () {
                 });
             }
         }
-        async function sendFCMToAllUsers(title, body) {
+        async function sendFCMToAllUsers(title, body, extraData) {
             try {
                 const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
                 let idToken = '';
@@ -12126,6 +12152,8 @@ window.enableNotifications = async function () {
                         idToken,
                         adminEmail: activeAdminUser?.email || '',
                         adminPassword: activeAdminUser?.password || '',
+                        subject: extraData?.subject || '',
+                        data: extraData || {},
                         title,
                         body
                     })
@@ -15274,8 +15302,8 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                 vnMediaRecorder.start();
                 vnRecording = true;
                 document.getElementById('vn-record-btn').classList.add('recording');
-                document.getElementById('vn-record-icon').textContent = '⏹️';
-                document.getElementById('vn-record-label').textContent = 'إيقاف التسجيل';
+                document.getElementById('vn-record-icon').textContent = '■';
+                document.getElementById('vn-record-label').textContent = window.t ? window.t('vn_stop') : 'Stop Recording';
                 document.getElementById('vn-timer').classList.add('show');
                 vnSeconds = 0;
                 vnTimerInterval = setInterval(() => {
@@ -15285,7 +15313,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                     document.getElementById('vn-timer').textContent = `${m}:${s}`;
                 }, 1000);
             } catch (e) {
-                alert('❌ مش قادر يوصل للميكروفون. تأكد إنك وافقت على الإذن.');
+                showToast('Microphone permission is required.', 'error');
             }
         }
 
@@ -15297,21 +15325,21 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
             vnRecording = false;
             clearInterval(vnTimerInterval);
             document.getElementById('vn-record-btn').classList.remove('recording');
-            document.getElementById('vn-record-icon').textContent = '🎙️';
-            document.getElementById('vn-record-label').textContent = 'تسجيل جديد';
+            document.getElementById('vn-record-icon').textContent = '●';
+            document.getElementById('vn-record-label').textContent = window.t ? window.t('vn_start') : 'Start Recording';
         }
 
         function vnSaveRecording() {
             if (!vnCurrentBlob) return;
             const nameVal = document.getElementById('vn-name-input').value.trim();
-            if (!nameVal) { alert('من فضلك أدخل اسم للتسجيل أولاً'); return; }
+            if (!nameVal) { showToast('Please enter a recording name first', 'error'); return; }
             const name = nameVal;
             const reader = new FileReader();
             reader.onload = () => {
                 const rec = {
                     id: Date.now(),
                     name,
-                    date: new Date().toLocaleDateString('ar-EG'),
+                    date: new Date().toLocaleDateString('en-GB'),
                     duration: vnSeconds,
                     audioData: reader.result
                 };
@@ -15330,43 +15358,43 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
         function vnRenderList() {
             const list = document.getElementById('vn-list');
             if (!vnRecordings.length) {
-                list.innerHTML = '<div style="text-align:center;color:var(--text-secondary);font-size:14px;padding:30px;">لا يوجد تسجيلات بعد</div>';
+                list.innerHTML = `<div style="text-align:center;color:var(--text-secondary);font-size:14px;padding:30px;">${window.t ? window.t('vn_empty_title') : 'No recordings yet'}</div>`;
                 return;
             }
             list.innerHTML = vnRecordings.map((rec, idx) => `
     <div class="vn-item" id="vn-item-${rec.id}">
       <div class="vn-item-header" onclick="vnToggleItem(${rec.id})">
-        <div class="vn-item-icon">🎙️</div>
+        <div class="vn-item-icon">●</div>
         <div class="vn-item-info">
           <div class="vn-item-name">${rec.name}</div>
-          <div class="vn-item-meta">${rec.date} · ${Math.floor(rec.duration / 60)}:${String(rec.duration % 60).padStart(2, '0')} دقيقة</div>
+          <div class="vn-item-meta">${rec.date} · ${Math.floor(rec.duration / 60)}:${String(rec.duration % 60).padStart(2, '0')} min</div>
         </div>
         <div class="vn-item-arrow" id="vn-arrow-${rec.id}">⌄</div>
       </div>
       <div class="vn-item-actions" id="vn-actions-${rec.id}">
         <div class="vn-actions-inner">
           <audio class="vn-audio-player" controls src="${rec.audioData}"></audio>
-          <button class="vn-action-btn" onclick="vnTranscribe(${rec.id})">📝 تفريغ الكلام لنص</button>
+          <button class="vn-action-btn" onclick="vnTranscribe(${rec.id})">Transcribe Audio</button>
           <div class="vn-result-box ${rec.transcript ? 'show' : ''}" id="vn-transcribe-${rec.id}">
             ${rec.transcript ? `
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;">
-                    <div class="vn-result-title" style="margin:0;">📝 النص المفرّغ</div>
+                    <div class="vn-result-title" style="margin:0;">Transcript</div>
                     <div style="display:flex;gap:4px;">
-                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnCopyText(this, vnRecordings.find(r=>r.id===${rec.id}).transcript)">📋 نسخ</button>
-                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnDownloadText('${rec.name}_تفريغ', vnRecordings.find(r=>r.id===${rec.id}).transcript)">💾 TXT</button>
+                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnCopyText(this, vnRecordings.find(r=>r.id===${rec.id}).transcript)">Copy</button>
+                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnDownloadText('${rec.name}_transcript', vnRecordings.find(r=>r.id===${rec.id}).transcript)">TXT</button>
                     </div>
                 </div>
                 <div style="white-space:pre-wrap;line-height:1.6;font-size:14px;">${rec.transcript}</div>
             ` : ''}
           </div>
-          <button class="vn-action-btn" onclick="vnSummarize(${rec.id})">✨ تلخيص بالـ AI</button>
+          <button class="vn-action-btn" onclick="vnSummarize(${rec.id})">AI Summary</button>
           <div class="vn-result-box ${rec.summary ? 'show' : ''}" id="vn-summary-${rec.id}">
             ${rec.summary ? `
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;">
-                    <div class="vn-result-title" style="margin:0;">✨ الملخص الذكي</div>
+                    <div class="vn-result-title" style="margin:0;">AI Summary</div>
                     <div style="display:flex;gap:4px;">
-                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnCopyText(this, vnRecordings.find(r=>r.id===${rec.id}).summary)">📋 نسخ</button>
-                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnDownloadText('${rec.name}_ملخص', vnRecordings.find(r=>r.id===${rec.id}).summary)">💾 TXT</button>
+                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnCopyText(this, vnRecordings.find(r=>r.id===${rec.id}).summary)">Copy</button>
+                        <button class="vn-action-btn" style="padding:4px 8px;font-size:11px;margin:0;" onclick="vnDownloadText('${rec.name}_summary', vnRecordings.find(r=>r.id===${rec.id}).summary)">TXT</button>
                     </div>
                 </div>
                 <div style="white-space:pre-wrap;line-height:1.6;font-size:14px;">${rec.summary}</div>
@@ -15711,34 +15739,31 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
     </div>
     <!-- ========== END SCHEDULE SCREEN ========== -->
     <!-- ========== VOICE NOTES SCREEN ========== -->
-    <div class="vnotes-screen" id="vnotes-screen">
+            <div class="vnotes-screen" id="vnotes-screen">
         <div class="vnotes-header">
             <span class="vnotes-back" onclick="closeVoiceNotes()">‹</span>
-            <span class="vnotes-title">🎙️ تسجيلات المحاضرات</span>
+            <span class="vnotes-title" data-i18n="vn_title">Voice Notes</span>
         </div>
         <div class="vnotes-body">
             <!-- Recording Section -->
             <div
                 style="background:rgba(255,255,255,0.04);border-radius:16px;padding:16px;border:1px solid var(--border-color);">
-                <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;font-weight:600;">تسجيل جديد
-                </div>
+                <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px;font-weight:600;" data-i18n="vn_new_rec">New Recording</div>
                 <input class="vn-name-input" id="vn-name-input"
-                    placeholder="اسم التسجيل (مثلاً: محاضرة ديناميكا أول أكتوبر)" />
+                    placeholder="Recording title (e.g. Thermodynamics Lec 1)" />
                 <div style="height:10px;"></div>
                 <div class="vn-timer" id="vn-timer">00:00</div>
                 <button class="vn-record-btn" id="vn-record-btn" onclick="vnToggleRecord()">
-                    <span id="vn-record-icon">🎙️</span>
-                    <span id="vn-record-label">ابدأ التسجيل</span>
+                    <span id="vn-record-icon">●</span>
+                    <span id="vn-record-label" data-i18n="vn_start">Start Recording</span>
                 </button>
                 <div style="height:8px;"></div>
-                <button class="vn-save-btn" id="vn-save-btn" onclick="vnSaveRecording()" style="display:none;">💾 احفظ
-                    التسجيل</button>
+                <button class="vn-save-btn" id="vn-save-btn" onclick="vnSaveRecording()" style="display:none;" data-i18n="vn_save_rec">Save Recording</button>
             </div>
             <!-- Recordings List -->
-            <div style="font-size:14px;font-weight:700;color:#fff;padding:4px 0 2px;">التسجيلات المحفوظة</div>
+            <div style="font-size:14px;font-weight:700;color:#fff;padding:4px 0 2px;" data-i18n="vn_saved_list">Saved Recordings</div>
             <div class="vn-list" id="vn-list">
-                <div style="text-align:center;color:var(--text-secondary);font-size:14px;padding:30px;">لا يوجد تسجيلات
-                    بعد</div>
+                <div style="text-align:center;color:var(--text-secondary);font-size:14px;padding:30px;" data-i18n="vn_empty_title">No recordings yet</div>
             </div>
         </div>
     </div>

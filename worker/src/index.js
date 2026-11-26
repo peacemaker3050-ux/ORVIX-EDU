@@ -747,12 +747,15 @@ async function handleAdminPermissions(request, env) {
   return jsonResponse(request, { ok: true, scopeKey, admins, subjectAdmins: cleanSub });
 }
 
-async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env) {
+async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env, extraData = null) {
   if (!tokens || tokens.length === 0) return { success: 0, failure: 0 };
   const sa = getServiceAccount(env);
   const projectId = sa?.project_id || "libirary-b2424";
   const accessToken = await getFcmAccessToken(env);
   const fcmUrl = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
+  const dataPayload = extraData && typeof extraData === "object"
+    ? Object.fromEntries(Object.entries(extraData).map(([k, v]) => [k, String(v ?? "")]))
+    : undefined;
 
   let success = 0;
   let failure = 0;
@@ -764,26 +767,26 @@ async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env) 
     await Promise.all(
       batch.map(async (token) => {
         try {
+          const msgObj = {
+            token,
+            notification: { title, body },
+            android: {
+              priority: "HIGH",
+              notification: { channel_id: "orvix_default", sound: "default", color: "#3b82f6" },
+            },
+            apns: { headers: { "apns-priority": "10" } },
+            webpush: {
+              notification: { icon: APP_ICON_URL, badge: APP_ICON_URL },
+            },
+          };
+          if (dataPayload) msgObj.data = dataPayload;
           const resp = await fetch(fcmUrl, {
             method: "POST",
             headers: {
               Authorization: `Bearer ${accessToken}`,
               "Content-Type": "application/json",
             },
-            body: JSON.stringify({
-              message: {
-                token,
-                notification: { title, body },
-                android: {
-                  priority: "HIGH",
-                  notification: { channel_id: "orvix_default", sound: "default", color: "#3b82f6" },
-                },
-                apns: { headers: { "apns-priority": "10" } },
-                webpush: {
-                  notification: { icon: APP_ICON_URL, badge: APP_ICON_URL },
-                },
-              },
-            }),
+            body: JSON.stringify({ message: msgObj }),
           });
           if (resp.ok) {
             success++;
@@ -825,7 +828,7 @@ async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env) 
   return { success, failure };
 }
 
-async function sendFcmAll(title, body, scopeKey, env) {
+async function sendFcmAll(title, body, scopeKey, env, extraData = null) {
   try {
     const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json`);
     if (!resp.ok) return { success: 0, failure: 0 };
@@ -836,13 +839,13 @@ async function sendFcmAll(title, body, scopeKey, env) {
       if (Array.isArray(userData)) tokens.push(...userData);
       else if (userData && Array.isArray(userData.tokens)) tokens.push(...userData.tokens);
     }
-    return await sendFcmTokens([...new Set(tokens)], title, body, userTokens, scopeKey, env);
+    return await sendFcmTokens([...new Set(tokens)], title, body, userTokens, scopeKey, env, extraData);
   } catch {
     return { success: 0, failure: 0 };
   }
 }
 
-async function sendFcmNewFiles(title, body, scopeKey, env) {
+async function sendFcmNewFiles(title, body, scopeKey, env, extraData = { type: "new_file" }) {
   try {
     const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json`);
     if (!resp.ok) return { success: 0, failure: 0 };
@@ -854,7 +857,7 @@ async function sendFcmNewFiles(title, body, scopeKey, env) {
         tokens.push(...userData.tokens);
       }
     }
-    return await sendFcmTokens([...new Set(tokens)], title, body, userTokens, scopeKey, env);
+    return await sendFcmTokens([...new Set(tokens)], title, body, userTokens, scopeKey, env, extraData);
   } catch {
     return { success: 0, failure: 0 };
   }
@@ -1047,7 +1050,10 @@ async function handleSendNotification(request, env) {
       return jsonResponse(request, { error: "Forbidden: notifications restricted to your assigned subject(s)" }, 403);
     }
   }
-  const res = await sendFcmAll(title, body, scopeKey, env);
+  const extraData = (data.data && typeof data.data === "object")
+    ? data.data
+    : { type: data.type || "announcement", subject: data.subject || "", doctor: data.doctor || "" };
+  const res = await sendFcmAll(title, body, scopeKey, env, extraData);
   return jsonResponse(request, res);
 }
 
