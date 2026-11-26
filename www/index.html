@@ -10175,6 +10175,11 @@ window.enableNotifications = async function () {
                         formData.append('idToken', idToken);
                     } catch (e) { }
                 }
+                const activeAdminUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+                if (activeAdminUser && activeAdminUser.email && activeAdminUser.password) {
+                    formData.append('adminEmail', activeAdminUser.email);
+                    formData.append('adminPassword', activeAdminUser.password);
+                }
 
                 const resp = await fetch(`${RAILWAY_URL}/upload-file`, { method: 'POST', body: formData });
                 const result = await resp.json();

@@ -190,6 +190,26 @@ async function isScopeAdmin(scopeKey, email, env) {
   return emailL === ownerEmail || admins.includes(emailL);
 }
 
+async function verifyOrvixStudentAdmin(email, password, scopeKey, env) {
+  const emailL = String(email || "").trim().toLowerCase();
+  const pass = String(password || "");
+  if (!emailL || !pass || !emailL.includes("@")) return false;
+  try {
+    const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+    const safeUser = emailL.split("@")[0].replace(/\./g, "_");
+    const resp = await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json`);
+    if (!resp.ok) return false;
+    const student = await resp.json();
+    if (!student || typeof student !== "object") return false;
+    if (String(student.password || "") !== pass) return false;
+    const isRoleAdmin = String(student.role || "").trim().toLowerCase() === "admin";
+    if (isRoleAdmin) return true;
+    return await isScopeAdmin(scopeKey, emailL, env);
+  } catch {
+    return false;
+  }
+}
+
 async function isAuthorizedAdmin(request, bodyOrForm, scopeKey, env) {
   const adminApiKey = env.INTERNAL_ADMIN_KEY || "";
   const providedKey = request.headers.get("X-Admin-Key") || "";
@@ -197,11 +217,20 @@ async function isAuthorizedAdmin(request, bodyOrForm, scopeKey, env) {
 
   const authHeader = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   const token = String(bodyOrForm?.idToken || authHeader || "").trim();
-  if (!token) return false;
+  if (token) {
+    const decoded = await verifyFirebaseIdToken(token, env);
+    if (decoded && decoded.email) {
+      return await isScopeAdmin(scopeKey, decoded.email, env);
+    }
+  }
 
-  const decoded = await verifyFirebaseIdToken(token, env);
-  if (!decoded || !decoded.email) return false;
-  return await isScopeAdmin(scopeKey, decoded.email, env);
+  const adminEmail = String(bodyOrForm?.adminEmail || request.headers.get("X-Admin-Email") || "").trim();
+  const adminPassword = String(bodyOrForm?.adminPassword || request.headers.get("X-Admin-Password") || "");
+  if (adminEmail && adminPassword) {
+    return await verifyOrvixStudentAdmin(adminEmail, adminPassword, scopeKey, env);
+  }
+
+  return false;
 }
 
 async function getFcmAccessToken(env) {
@@ -490,8 +519,10 @@ async function handleUploadFile(request, env) {
   const notify = String(form.get("notify") ?? "true") === "true";
   const scopeKey = normalizeScopeKey(form.get("scopeKey"), env);
   const idToken = String(form.get("idToken") || "");
+  const adminEmail = String(form.get("adminEmail") || "");
+  const adminPassword = String(form.get("adminPassword") || "");
 
-  const authorized = await isAuthorizedAdmin(request, { idToken }, scopeKey, env);
+  const authorized = await isAuthorizedAdmin(request, { idToken, adminEmail, adminPassword }, scopeKey, env);
   if (!authorized) {
     return jsonResponse(request, { error: "Admin authentication required to upload files" }, 403);
   }
