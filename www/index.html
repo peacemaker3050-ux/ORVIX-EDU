@@ -1255,6 +1255,14 @@
             display: block;
         }
 
+        .subject-pill-btn, .subject-pill-btn *,
+        .home-split-item, .home-split-item *,
+        #admin-modal .data-item, #admin-modal .data-item * {
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+
         #fx991-sci-grid button.fx-sci {
             display: flex;
             flex-direction: column;
@@ -7225,13 +7233,6 @@
         </div>
         <div class="admin-content-wrapper">
             <div id="tab-settings" class="tab-content active">
-                <div id="owner-theme-section" style="display: none;">
-                    <div class="admin-section-title" style="color: #fbbf24;">Theme Color (Owner Only)</div>
-                    <div class="form-group">
-                        <label class="form-label">Default Scope Accent Color</label>
-                        <input type="color" id="color-primary-input" value="#3b82f6">
-                    </div>
-                </div>
                 <div id="owner-typography-section" style="display: none;">
                     <div class="admin-section-title" style="color: #fbbf24;">Typography (Owner Only)</div>
                     <div class="form-group"><label class="form-label">English Font</label><select id="select-en-font"
@@ -10563,6 +10564,9 @@ window.enableNotifications = async function () {
 
         function attachLongPress(el, onLongPress, durationMs = 550) {
             if (!el || typeof onLongPress !== 'function') return;
+            el.style.userSelect = 'none';
+            el.style.webkitUserSelect = 'none';
+            el.style.webkitTouchCallout = 'none';
             let timer = null;
             let startX = 0, startY = 0;
             let triggered = false;
@@ -11218,7 +11222,7 @@ window.enableNotifications = async function () {
                 dot.classList.remove('offline'); text.innerText = "Online";
             }).catch(() => {
                 dot.classList.add('offline'); text.innerText = "Offline";
-            }); const avatarEl = document.getElementById('header-avatar'); if (CONFIG.botImage && CONFIG.botImage.trim().length > 50) { avatarEl.style.backgroundImage = `url('${CONFIG.botImage}')`; avatarEl.style.backgroundSize = "contain"; avatarEl.innerHTML = ""; } else { avatarEl.style.backgroundImage = "none"; avatarEl.innerHTML = '<img src="header-logo.png" style="width:100%;height:100%;object-fit:contain;">'; } const chatArea = document.getElementById('chat-area'); if (CONFIG.bgImage && CONFIG.bgImage.trim().length > 10) chatArea.style.backgroundImage = `url('${CONFIG.bgImage}')`;
+            }); const avatarEl = document.getElementById('header-avatar'); if (CONFIG.botImage && CONFIG.botImage.trim().length > 50) { avatarEl.style.backgroundImage = "none"; avatarEl.innerHTML = `<img src="${CONFIG.botImage}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`; } else { avatarEl.style.backgroundImage = "none"; avatarEl.innerHTML = '<img src="header-logo.png" style="width:100%;height:100%;object-fit:contain;">'; } const chatArea = document.getElementById('chat-area'); if (CONFIG.bgImage && CONFIG.bgImage.trim().length > 10) chatArea.style.backgroundImage = `url('${CONFIG.bgImage}')`;
             else if (DEFAULT_BG_URL) {
                 const cachedBg = localStorage.getItem(scopedStorageKey('uniBot_cachedBg'));
                 if (cachedBg) {
@@ -11305,7 +11309,6 @@ window.enableNotifications = async function () {
             const canManageGrades = hasAdminAccess();
 
             document.getElementById('owner-typography-section').style.display = isOwner ? 'block' : 'none';
-            document.getElementById('owner-theme-section').style.display = isOwner ? 'block' : 'none';
             ['nav-0', 'nav-2', 'nav-6', 'nav-7', 'nav-9', 'nav-11'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = canManageScope ? 'flex' : 'none';
@@ -11319,7 +11322,6 @@ window.enableNotifications = async function () {
             if (nav10) nav10.style.display = isOwner ? 'flex' : 'none';
 
             gtRenderAdminConfig();
-            document.getElementById('color-primary-input').value = CONFIG.themeColor || "#3b82f6";
 
             if (CONFIG.generalBroadcast && CONFIG.generalBroadcast.active) {
                 document.getElementById('broadcast-title').value = CONFIG.generalBroadcast.title;
@@ -11401,8 +11403,7 @@ window.enableNotifications = async function () {
                 subjectAdmins: CONFIG.subjectAdmins || {},
                 database: database,
                 englishFont: document.getElementById('select-en-font').value,
-                arabicFont: document.getElementById('select-ar-font').value,
-                themeColor: document.getElementById('color-primary-input').value
+                arabicFont: document.getElementById('select-ar-font').value
             };
             CONFIG = { ...CONFIG, ...newConfig };
             applyConfig(CONFIG);
@@ -11546,6 +11547,20 @@ window.enableNotifications = async function () {
             el.style.color = isErr ? '#f87171' : '#4ade80';
             el.textContent = msg;
         }
+        function formatScopeDisplayName(scopeKey) {
+            const cachedName = _admScopeCache[scopeKey]?.parsed?.botName;
+            if (cachedName) return cachedName;
+            if (APP_SCOPE && typeof buildScopeKey === 'function' && buildScopeKey(APP_SCOPE) === scopeKey && CONFIG?.botName) {
+                return CONFIG.botName;
+            }
+            const parts = String(scopeKey || '').split('__');
+            if (parts.length === 3) {
+                const yr = { prep: 'Prep', first: 'Year 1', second: 'Year 2', third: 'Year 3', fourth: 'Year 4' }[parts[1]] || parts[1];
+                const tm = { term1: 'Term 1', term2: 'Term 2' }[parts[2]] || parts[2];
+                return `${parts[0]} · ${yr} · ${tm}`;
+            }
+            return String(scopeKey || '');
+        }
         window.admInitManagement = async function () {
             if (!isOwnerUser()) return;
             const sel = document.getElementById('adm-scope-select');
@@ -11562,7 +11577,7 @@ window.enableNotifications = async function () {
                     }
                 }
             } catch (e) {}
-            sel.innerHTML = scopeKeys.map(k => `<option value="${k}">${k}</option>`).join('');
+            sel.innerHTML = scopeKeys.map(k => `<option value="${k}">${escapeHtmlText(formatScopeDisplayName(k))}</option>`).join('');
             sel.value = curScopeKey;
             await window.admOnScopeChange();
         };
@@ -11631,7 +11646,8 @@ window.enableNotifications = async function () {
                 row.className = 'data-item';
                 row.innerHTML = `<span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${escapeHtmlText(item.em)}</span><span style="font-size:11px;color:${item.color};">${escapeHtmlText(item.label)}</span></span>`;
                 attachLongPress(row, () => {
-                    showConfirmModal('Revoke Admin', `Remove ${item.em} from ${scopeKey}?`, (ok) => {
+                    const scopeLabel = formatScopeDisplayName(scopeKey);
+                    showConfirmModal('Revoke Admin', `Remove ${item.em} from ${scopeLabel}?`, (ok) => {
                         if (ok) window.admRemoveAdmin(scopeKey, item.em, item.level);
                     });
                 });
@@ -11684,7 +11700,7 @@ window.enableNotifications = async function () {
                 document.getElementById('adm-email-input').value = '';
                 document.querySelectorAll('.adm-sub-chk').forEach(c => { c.checked = false; });
                 window.admRenderSubjectsAndList(scopeKey);
-                admSetStatus(`Saved ${email} (${level}) in ${scopeKey}`, false);
+                admSetStatus(`Saved ${email} (${level}) in ${formatScopeDisplayName(scopeKey)}`, false);
             } catch (e) {
                 admSetStatus('Save failed: ' + e.message, true);
             }
@@ -11698,7 +11714,7 @@ window.enableNotifications = async function () {
             try {
                 await admPersistScope(scopeKey, st);
                 window.admRenderSubjectsAndList(scopeKey);
-                admSetStatus(`Removed ${email} from ${scopeKey}`, false);
+                admSetStatus(`Removed ${email} from ${formatScopeDisplayName(scopeKey)}`, false);
             } catch (e) {
                 admSetStatus('Remove failed: ' + e.message, true);
             }
