@@ -773,10 +773,11 @@ async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env, 
             android: {
               priority: "HIGH",
               notification: {
-                channel_id: "orvix_default",
+                channel_id: "orvix_default_v2",
                 icon: "ic_stat_orvix",
                 sound: "default",
-                color: "#3b82f6",
+                color: "#0EA5E9",
+                visibility: "PUBLIC",
               },
             },
             apns: { headers: { "apns-priority": "10" } },
