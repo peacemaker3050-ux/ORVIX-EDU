@@ -11804,7 +11804,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
             const sel = document.getElementById('wt-section-select-admin');
             const section = sel ? sel.value : '';
             if (!section) return showToast('اختار Section الأول', 'error');
-            const CHAT_API_BASE = 'https://2ndmec-production.up.railway.app';
+            const CHAT_API_BASE = 'https://orvix-unibot-api.love0live0life0alone.workers.dev';
             const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : '';
             if (!scopeKey) return showToast('Scope غير محدد، أعد تحميل التطبيق', 'error');
             try {
@@ -12436,7 +12436,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
     <script>
         // ══ COMMUNITY CHAT (PHASE 2) ══
         (function () {
-            const CHAT_API_BASE = 'https://2ndmec-production.up.railway.app';
+            const CHAT_API_BASE = 'https://orvix-unibot-api.love0live0life0alone.workers.dev';
             let ccGroups = [];
             let ccGroupId = 'general';
             let ccTimer = null;
@@ -12769,7 +12769,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
         (function () {
             const STORAGE_KEY_BASE = 'shoubraAI_serverUrl';
             const CHATS_KEY_BASE = 'shoubraAI_chats';
-            const DEFAULT_AI_SERVER_URL = 'https://2ndmec-production.up.railway.app';
+            const DEFAULT_AI_SERVER_URL = 'https://orvix-unibot-api.love0live0life0alone.workers.dev';
             function saiGetScopeId() {
                 try {
                     const sess = JSON.parse(localStorage.getItem(GT_STUDENT_SESSION_KEY()) || 'null');
@@ -13978,7 +13978,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
         // ========== END SCHEDULE SCREEN ==========
         // ==================== VOICE NOTES ====================
         function vnStorageKey(base) { return scopedStorageKey(base); }
-        const VN_DEFAULT_SERVER_URL = 'https://2ndmec-production.up.railway.app';
+        const VN_DEFAULT_SERVER_URL = 'https://orvix-unibot-api.love0live0life0alone.workers.dev';
         function vnGetServerUrl() {
             const v = (localStorage.getItem(vnStorageKey('vn_server_url')) || '').trim().replace(/\/$/, '');
             return VN_DEFAULT_SERVER_URL;
