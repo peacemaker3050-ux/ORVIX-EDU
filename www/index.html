@@ -10892,27 +10892,24 @@ window.enableNotifications = async function () {
         }
         async function sendFCMToAllUsers(title, body) {
             try {
-                const response = await fetch(`${FIREBASE_DB_URL}/.json`);
-                const data = await response.json();
-                if (!data.userTokens) return;
-
-                const tokens = [];
-                Object.values(data.userTokens).forEach(list => tokens.push(...list));
-                if (!tokens.length) return;
-
-                for (const token of tokens) {
-                    fetch('https://fcm.googleapis.com/fcm/send', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': 'key=YOUR_SERVER_KEY'
-                        },
-                        body: JSON.stringify({
-                            to: token,
-                            notification: { title: title, body: body }
-                        })
-                    }).catch(() => { });
+                const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+                let idToken = '';
+                if (typeof auth !== 'undefined' && auth && auth.currentUser) {
+                    try { idToken = await auth.currentUser.getIdToken(true); } catch (e) { }
                 }
+                const activeAdminUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+                await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/send-notification', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        scopeKey,
+                        idToken,
+                        adminEmail: activeAdminUser?.email || '',
+                        adminPassword: activeAdminUser?.password || '',
+                        title,
+                        body
+                    })
+                });
             } catch (e) { console.log('FCM send error:', e); }
         }
 
@@ -11810,14 +11807,17 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                 if (typeof auth !== 'undefined' && auth && auth.currentUser) {
                     try { idToken = await auth.currentUser.getIdToken(true); } catch (e) { }
                 }
+                const activeAdminUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
                 const res = await fetch(`${CHAT_API_BASE}/send-notification`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         scopeKey,
                         idToken,
-                        title: `📋 Weekly Tasks — Section ${section}`,
-                        body: `في مهام جديدة للـ Section ${section}، افتح التطبيق عشان تشوفها.`
+                        adminEmail: activeAdminUser?.email || '',
+                        adminPassword: activeAdminUser?.password || '',
+                        title: `Weekly Tasks - Section ${section}`,
+                        body: `New tasks for Section ${section}. Open the app to view.`
                     })
                 });
                 const d = await res.json();
