@@ -8776,6 +8776,8 @@
                         .replace(/×10\^/g, '*10**')
                         .replace(/×/g, '*')
                         .replace(/÷/g, '/')
+                        .replace(/(\d|\)|π|e|Ans)\s*(?=(?:asin|acos|atan|sin|cos|tan|log|ln|sqrt|cbrt|fact|π|e|Ans|\())/g, '$1*')
+                        .replace(/(\))\s*(?=\d)/g, '$1*')
                         .replace(/π/g, 'Math.PI')
                         .replace(/\bAns\b/g, `(${ansVal})`)
                         .replace(/\be\b/g, 'Math.E')
@@ -11683,8 +11685,6 @@ window.enableNotifications = async function () {
             const scopeKey = document.getElementById('adm-scope-select')?.value || '';
             const email = (document.getElementById('adm-email-input')?.value || '').trim().toLowerCase();
             const level = document.getElementById('adm-level-select')?.value || 'scope';
-            if (!scopeKey) return admSetStatus('Select a scope first.', true);
-            if (!email || !email.includes('@')) return admSetStatus('Enter a valid email.', true);
             const st = _admScopeCache[scopeKey] || { parsed: {}, admins: [], subjectAdmins: {} };
             if (level === 'scope') {
                 if (!st.admins.includes(email)) st.admins.push(email);
@@ -12924,6 +12924,12 @@ window.enableNotifications = async function () {
             }
         };
 
+        function wtGetSectionsFromSchedule() {
+            const secs = (typeof SCH_META !== 'undefined' && Array.isArray(SCH_META.sections) && SCH_META.sections.length)
+                ? SCH_META.sections
+                : ['1', '2', '3'];
+            return secs.map(s => String(s));
+        }
         function wtGetState() {
             if (!CONFIG.weeklyTasks || typeof CONFIG.weeklyTasks !== 'object') CONFIG.weeklyTasks = { tasks: {} };
             if (!CONFIG.weeklyTasks.tasks || typeof CONFIG.weeklyTasks.tasks !== 'object') CONFIG.weeklyTasks.tasks = {};
@@ -13135,6 +13141,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
             const dur = parseInt(document.getElementById('poll-dur-val').value) || 10;
             const unit = parseInt(document.getElementById('poll-dur-unit').value);
             activePoll = {
+                id: 'poll_' + Date.now(),
                 question,
                 options: options.map(text => ({ text, votes: 0 })),
                 endsAt: Date.now() + dur * unit * 1000,
@@ -13142,28 +13149,22 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                 myVote: null
             };
             CONFIG.activePoll = activePoll;
-            fetch(`${FIREBASE_DB_URL}/.json`, {
-                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ data: JSON.stringify(CONFIG) })
-            }).then(res => {
-                if (!res.ok) throw new Error('failed');
-                showToast('✅VOTE Sent    — 🔔NOW', 'success');
+            saveConfigToBin(CONFIG).then(() => {
+                sendFCMToAllUsers('🗳️ New Poll — Vote Now!', question, { type: 'poll' });
+                showToast('✅ Poll sent — students notified 🔔', 'success');
                 pollUpdateActiveBar();
                 pollStartTimer();
-            }).catch(() => showToast('❌  Failed to Send', 'error'));
+            }).catch(() => showToast('❌ Failed to Send', 'error'));
         };
 
         window.endPollNow = function () {
             if (!activePoll) return;
             activePoll.ended = true;
             CONFIG.activePoll = activePoll;
-            fetch(`${FIREBASE_DB_URL}/.json`, {
-                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ data: JSON.stringify(CONFIG) })
-            }).then(() => {
+            saveConfigToBin(CONFIG).then(() => {
                 clearInterval(pollTimerInterval);
                 pollUpdateActiveBar();
-                showToast('🏁Voting has ended — Results are now visible to students.  ', 'success');
+                showToast('🏁 Voting has ended — Results are now visible to students.', 'success');
             });
         };
 
@@ -13194,9 +13195,18 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
             }, 1000);
         }
 
+        function hydrateActivePollVote(poll) {
+            if (!poll) return null;
+            const pollKey = poll.id || poll.endsAt || 'default';
+            const savedVote = localStorage.getItem(scopedStorageKey('uniBot_poll_vote_' + pollKey));
+            poll.myVote = (savedVote !== null && savedVote !== '') ? parseInt(savedVote, 10) : null;
+            if (Number.isNaN(poll.myVote)) poll.myVote = null;
+            return poll;
+        }
+
         window.openPollModal = function () {
             document.getElementById('menu-dropdown').classList.remove('active');
-            activePoll = CONFIG.activePoll || null;
+            activePoll = hydrateActivePollVote(CONFIG.activePoll || null);
             document.getElementById('poll-modal').classList.add('active');
             renderPollModal();
             if (activePoll && !activePoll.ended) pollStartTimer();
@@ -13214,7 +13224,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                 return;
             }
             const isEnded = activePoll.ended || Date.now() >= activePoll.endsAt;
-            const voted = activePoll.myVote !== null;
+            const voted = activePoll.myVote !== null && activePoll.myVote !== undefined;
             const showPct = voted || isEnded;
             const totalVotes = activePoll.options.reduce((s, o) => s + o.votes, 0) || 1;
             const maxVotes = Math.max(...activePoll.options.map(o => o.votes));
@@ -13275,25 +13285,33 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
         }
 
         window.castPollVote = function (index) {
-            if (!activePoll || activePoll.myVote !== null || activePoll.ended) return;
+            if (!activePoll || (activePoll.myVote !== null && activePoll.myVote !== undefined) || activePoll.ended) return;
+            const pollKey = activePoll.id || activePoll.endsAt || 'default';
             activePoll.myVote = index;
-            localStorage.setItem(scopedStorageKey('uniBot_poll_vote_' + activePoll.id), index);
-            activePoll.options[index].votes++;
+            localStorage.setItem(scopedStorageKey('uniBot_poll_vote_' + pollKey), index);
+            if (activePoll.options && activePoll.options[index]) activePoll.options[index].votes++;
             CONFIG.activePoll = activePoll;
-            fetch(`${FIREBASE_DB_URL}/.json`, {
-                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ data: JSON.stringify(CONFIG) })
+            const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+            fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/vote-poll', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scopeKey, pollId: activePoll.id || '', optionIndex: index })
+            }).then(r => r.json()).then(d => {
+                if (d && d.ok && d.activePoll) {
+                    activePoll = hydrateActivePollVote(d.activePoll);
+                    CONFIG.activePoll = activePoll;
+                    renderPollModal();
+                }
             }).catch(() => { });
             renderPollModal();
-            showToast('✅ تم تسجيل صوتك!', 'success');
+            const isAr = (typeof currentLang !== 'undefined' && currentLang === 'ar');
+            showToast(isAr ? '✅ تم تسجيل صوتك!' : '✅ Vote recorded!', 'success');
         };
 
         // Load poll from CONFIG on startup
         (function initPoll() {
             if (CONFIG.activePoll) {
-                activePoll = CONFIG.activePoll;
-                const savedVote = localStorage.getItem(scopedStorageKey('uniBot_poll_vote_' + activePoll.id));
-                activePoll.myVote = (savedVote !== null) ? parseInt(savedVote) : null;
+                activePoll = hydrateActivePollVote(CONFIG.activePoll);
                 if (!activePoll.ended && Date.now() < activePoll.endsAt) {
                     pollUpdateActiveBar();
                     pollStartTimer();
@@ -13394,11 +13412,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
             document.getElementById('ql-title').value = '';
             document.getElementById('ql-desc').value = '';
             document.getElementById('ql-url').value = '';
-            fetch(`${FIREBASE_DB_URL}/.json`, {
-                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ data: JSON.stringify(CONFIG) })
-            }).then(res => {
-                if (!res.ok) throw new Error('failed');
+            saveConfigToBin(CONFIG).then(() => {
                 showToast('✅ Link added — students notified 🔔', 'success');
                 qlRenderAdmin();
             }).catch(() => showToast('❌ Save failed', 'error'));
@@ -13407,10 +13421,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
         window.qlDeleteLink = function (id) {
             if (!CONFIG.quickLinks) return;
             CONFIG.quickLinks = CONFIG.quickLinks.filter(l => l.id !== id);
-            fetch(`${FIREBASE_DB_URL}/.json`, {
-                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ data: JSON.stringify(CONFIG) })
-            }).then(() => {
+            saveConfigToBin(CONFIG).then(() => {
                 showToast('🗑️ Link removed', 'success');
                 qlRenderAdmin();
             }).catch(() => showToast('❌ Save failed', 'error'));
@@ -14176,6 +14187,46 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                 saiRenderChat();
             };
 
+            function saiEscapeAttr(str) {
+                return String(str || '').replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+
+            function saiBuildQuickCards() {
+                const dbObj = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.database) ? CONFIG.database : (typeof database !== 'undefined' ? database : {});
+                const subjects = Object.keys(dbObj || {}).filter(Boolean);
+                const icons = ['📘', '📗', '📙'];
+                const cards = [];
+                if (subjects.length > 0) {
+                    subjects.slice(0, 3).forEach((sub, idx) => {
+                        const safeSub = saiEscapeAttr(sub);
+                        cards.push({
+                            icon: icons[idx % icons.length],
+                            title: safeSub,
+                            sub: 'Explain the basics',
+                            prompt: `Explain ${sub} basics`
+                        });
+                    });
+                } else {
+                    cards.push(
+                        { icon: '📘', title: 'Summarize Topic', sub: 'Key concepts & notes', prompt: 'Summarize a key topic from my current subjects' },
+                        { icon: '🧮', title: 'Solve Problem', sub: 'Step-by-step solution', prompt: 'Help me solve an engineering problem step by step' },
+                        { icon: '📝', title: 'Exam Revision', sub: 'Practice questions', prompt: 'Give me practice questions for exam revision' }
+                    );
+                }
+                cards.push({
+                    icon: '🔔',
+                    title: 'Notifications',
+                    sub: 'Latest doctor updates',
+                    prompt: 'What are the latest notifications from doctors?'
+                });
+                return cards.map(c => `
+            <div class="sai-quick-card" onclick="saiQuickAsk('${saiEscapeAttr(c.prompt)}')">
+              <div class="sai-qc-icon">${c.icon}</div>
+              <div class="sai-qc-title">${c.title}</div>
+              <div class="sai-qc-sub">${c.sub}</div>
+            </div>`).join('');
+            }
+
             function saiRenderChat() {
                 const body = document.getElementById('sai-body');
                 const chat = saiGetCurrentChat();
@@ -14183,30 +14234,9 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                     body.innerHTML = `
         <div class="sai-welcome">
           <div class="sai-welcome-gem">✦</div>
-          <div class="sai-welcome-title">Shoubra AI</div>
+          <div class="sai-welcome-title">ORVIX AI</div>
           <div class="sai-welcome-sub">Ask me anything about your subjects,<br>upload images or PDFs to analyze</div>
-          <div class="sai-quick-grid">
-            <div class="sai-quick-card" onclick="saiQuickAsk('Explain Heat Transfer basics')">
-              <div class="sai-qc-icon">🔥</div>
-              <div class="sai-qc-title">Heat Transfer</div>
-              <div class="sai-qc-sub">Explain the basics</div>
-            </div>
-            <div class="sai-quick-card" onclick="saiQuickAsk('What are the latest notifications from doctors?')">
-              <div class="sai-qc-icon">🔔</div>
-              <div class="sai-qc-title">Notifications</div>
-              <div class="sai-qc-sub">Latest doctor updates</div>
-            </div>
-            <div class="sai-quick-card" onclick="saiQuickAsk('Help me solve a Fluid Mechanics problem')">
-              <div class="sai-qc-icon">💧</div>
-              <div class="sai-qc-title">Fluid Mechanics</div>
-              <div class="sai-qc-sub">Solve a problem</div>
-            </div>
-            <div class="sai-quick-card" onclick="saiQuickAsk('Explain Vibration fundamentals')">
-              <div class="sai-qc-icon">🌀</div>
-              <div class="sai-qc-title">Vibration</div>
-              <div class="sai-qc-sub">Fundamentals</div>
-            </div>
-          </div>
+          <div class="sai-quick-grid">${saiBuildQuickCards()}</div>
         </div>`;
                     saiRenderSuggestions([]);
                     return;
@@ -14309,7 +14339,8 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
                 saiIsTyping = true;
 
                 // Build context from CONFIG
-                let systemContext = `You are Shoubra AI, a helpful assistant for mechanical engineering students at Shoubra Faculty of Engineering. `;
+                const scopeLabel = (typeof APP_SCOPE !== 'undefined' && APP_SCOPE) ? `${APP_SCOPE.department} (${APP_SCOPE.year}, ${APP_SCOPE.term})` : 'University';
+                let systemContext = `You are ORVIX AI, a helpful academic assistant for ${scopeLabel} students at Shoubra Faculty of Engineering. `;
                 if (typeof CONFIG !== 'undefined') {
                     const subjects = Object.keys(CONFIG.database || {});
                     systemContext += `Available subjects: ${subjects.join(', ')}. `;
@@ -14675,7 +14706,7 @@ ${deadlineTxt ? `<div style="font-size:10px;color:${remaining > 0 ? '#fbbf24' : 
         let SCH_syncTimer = null;
 
         function sch_isOwner() {
-            return auth && auth.currentUser && auth.currentUser.email === OWNER_EMAIL;
+            return typeof isOwnerUser === 'function' ? isOwnerUser() : (auth && auth.currentUser && auth.currentUser.email === OWNER_EMAIL);
         }
         function sch_canManage() {
             return typeof hasAdminAccess === 'function' && hasAdminAccess();

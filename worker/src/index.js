@@ -1662,12 +1662,7 @@ async function runScheduledWatchers(env) {
       if (Math.abs(nowTotalMin - (h * 60 + m)) > 2) continue;
 
       const lastTrig = Number(sched.lastTriggered || 0);
-      if (lastTrig) {
-        const lastCairo = new Date(lastTrig + 2 * 3600 * 1000);
-        const lastDate = lastCairo.toISOString().slice(0, 10);
-        const lastHHMM = `${String(lastCairo.getUTCHours()).padStart(2, "0")}:${String(lastCairo.getUTCMinutes()).padStart(2, "0")}`;
-        if (lastDate === currentDateStr && lastHHMM === currentHHMM) continue;
-      }
+      if (lastTrig && (nowMs - lastTrig < 10 * 60 * 1000)) continue;
 
       await sendFcmAll(
         `🔔 Reminder — ${sched.doctor || ""} (${sched.subject || ""})`,
@@ -1882,6 +1877,35 @@ async function handleVerifyOtp(request, env) {
 // ==========================================
 // 8. Worker Entrypoint
 // ==========================================
+async function handleVotePoll(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(body.scopeKey, env);
+  const optionIndex = Number(body.optionIndex);
+  if (!Number.isInteger(optionIndex) || optionIndex < 0) {
+    return jsonResponse(request, { error: "Invalid optionIndex" }, 400);
+  }
+  const rtdb = await getDatabase(scopeKey, env);
+  const poll = rtdb.activePoll;
+  if (!poll || poll.ended || (poll.endsAt && Date.now() >= poll.endsAt)) {
+    return jsonResponse(request, { error: "Poll is not active" }, 400);
+  }
+  if (!Array.isArray(poll.options) || !poll.options[optionIndex]) {
+    return jsonResponse(request, { error: "Option not found" }, 400);
+  }
+  poll.options[optionIndex].votes = (Number(poll.options[optionIndex].votes) || 0) + 1;
+  rtdb.activePoll = poll;
+  const dbToken = await getRtdbAccessToken(env);
+  const patchResp = await fetch(`${scopedDbBase(scopeKey, env)}/.json?access_token=${encodeURIComponent(dbToken)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ data: JSON.stringify(rtdb) }),
+  });
+  if (!patchResp.ok) {
+    return jsonResponse(request, { error: "Failed to save vote" }, 500);
+  }
+  return jsonResponse(request, { ok: true, activePoll: poll });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -1909,6 +1933,9 @@ export default {
       }
       if (path === "/admin/config" && request.method === "POST") {
         return await handleAdminConfigSave(request, env);
+      }
+      if (path === "/vote-poll" && request.method === "POST") {
+        return await handleVotePoll(request, env);
       }
       if (path === "/admin/grades" && request.method === "POST") {
         return await handleAdminGrades(request, env);
