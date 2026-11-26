@@ -1057,6 +1057,46 @@ async function handleSendNotification(request, env) {
   return jsonResponse(request, res);
 }
 
+async function handleRegisterToken(request, env) {
+  const data = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(data.scopeKey, env);
+  const safeKey = String(data.safeKey || "").trim().replace(/[.#$\[\]/]/g, "_");
+  if (!safeKey) return jsonResponse(request, { error: "safeKey required" }, 400);
+  const dbToken = await getRtdbAccessToken(env);
+  const base = scopedDbBase(scopeKey, env);
+  const qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
+
+  if (data.action === "set_new_files") {
+    const enabled = Boolean(data.newFilesEnabled);
+    const resp = await fetch(`${base}/userTokens/${encodeURIComponent(safeKey)}/newFilesEnabled.json${qAuth}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(enabled),
+    });
+    return jsonResponse(request, { ok: resp.ok, newFilesEnabled: enabled });
+  }
+
+  const token = String(data.token || "").trim();
+  if (!token || token.length < 10) return jsonResponse(request, { error: "valid token required" }, 400);
+  const newFilesEnabled = data.newFilesEnabled !== false;
+  let tokens = [];
+  try {
+    const readResp = await fetch(`${base}/userTokens/${encodeURIComponent(safeKey)}.json${qAuth}`);
+    const existing = readResp.ok ? await readResp.json() : null;
+    if (existing && typeof existing === "object" && Array.isArray(existing.tokens)) tokens = existing.tokens;
+    else if (Array.isArray(existing)) tokens = existing;
+  } catch {}
+  const prefix = token.split(":")[0];
+  tokens = tokens.filter((t) => t && t.split(":")[0] !== prefix);
+  tokens.push(token);
+  const putResp = await fetch(`${base}/userTokens/${encodeURIComponent(safeKey)}.json${qAuth}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tokens, newFilesEnabled }),
+  });
+  return jsonResponse(request, { ok: putResp.ok, tokensCount: tokens.length });
+}
+
 async function handleDebugTokens(request, env) {
   const url = new URL(request.url);
   const scopeKey = normalizeScopeKey(url.searchParams.get("scopeKey"), env);
@@ -1872,6 +1912,9 @@ export default {
       }
       if (path === "/send-notification" && request.method === "POST") {
         return await handleSendNotification(request, env);
+      }
+      if (path === "/register-token" && request.method === "POST") {
+        return await handleRegisterToken(request, env);
       }
       if (path === "/upload-file" && request.method === "POST") {
         return await handleUploadFile(request, env);

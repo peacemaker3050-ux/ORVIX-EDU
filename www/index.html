@@ -9113,47 +9113,13 @@
                 if (!token || token.length < 10) return;
                 const safeEmail = (userEmail || getPushIdentityKey()).replace(/\./g, '_');
                 const newFilesEnabled = localStorage.getItem(NEW_FILES_TOGGLE_KEY()) !== 'false';
-
-                let tokens = [];
-                try {
-                    const readResp = await fetch(`${FIREBASE_DB_URL}/userTokens/${safeEmail}.json`);
-                    const userData = await readResp.json();
-                    if (userData && typeof userData === 'object' && userData.tokens) {
-                        tokens = userData.tokens;
-                    } else if (Array.isArray(userData)) {
-                        tokens = userData;
-                    }
-                } catch (e) { }
-
-                const prefix = token.split(':')[0];
-                tokens = tokens.filter(t => t && t.split(':')[0] !== prefix);
-                tokens.push(token);
-
-                const payload = JSON.stringify({ tokens: tokens, newFilesEnabled: newFilesEnabled });
-                let saved = false;
-
-                const user = auth ? auth.currentUser : null;
-                if (user) {
-                    try {
-                        const idToken = await user.getIdToken(true);
-                        const res = await fetch(`${FIREBASE_DB_URL}/userTokens/${safeEmail}.json?auth=${idToken}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: payload
-                        });
-                        if (res.ok) saved = true;
-                    } catch (e) { }
-                }
-
-                if (!saved) {
-                    await fetch(`${FIREBASE_DB_URL}/userTokens/${safeEmail}.json`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: payload
-                    });
-                }
-
-                console.log("[FCM] Token saved for:", userEmail);
+                const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+                await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/register-token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ scopeKey, safeKey: safeEmail, token, newFilesEnabled })
+                });
+                console.log("[FCM] Token saved via Worker for:", safeEmail);
             } catch (error) {
                 console.error("[FCM] Error saving token:", error);
             }
@@ -11694,24 +11660,7 @@ window.enableNotifications = async function () {
             });
             const resData = await resp.json().catch(() => ({}));
             if (!resp.ok || !resData.ok) throw new Error(resData.error || `HTTP ${resp.status}`);
-            if (APP_SCOPE && buildScopeKey(APP_SCOPE) === scopeKey) {
-                CONFIG.admins = [...st.admins];
-                CONFIG.subjectAdmins = { ...st.subjectAdmins };
-                saveToLocalStorage(CONFIG);
-            }
-        }
-        window.admSaveAdmin = async function () {
-            if (!isOwnerUser()) return;
-            const scopeKey = document.getElementById('adm-scope-select')?.value || '';
-            const email = (document.getElementById('adm-email-input')?.value || '').trim().toLowerCase();
-            const level = document.getElementById('adm-level-select')?.value || 'scope';
-            if (!scopeKey) return admSetStatus('Select a scope first.', true);
-            if (!email || !email.includes('@')) return admSetStatus('Enter a valid email.', true);
-            const st = _admScopeCache[scopeKey] || { parsed: {}, admins: [], subjectAdmins: {} };
-            if (level === 'scope') {
-                CONFIG.subjectAdmins = { ...st.subjectAdmins };
-                saveToLocalStorage(CONFIG);
-            }
+            saveToLocalStorage(CONFIG);
         }
         window.admSaveAdmin = async function () {
             if (!isOwnerUser()) return;
@@ -12115,16 +12064,12 @@ window.enableNotifications = async function () {
                 // Sync to Firebase (logged-in or anonymous device)
                 const safeKey = typeof getPushIdentityKey === 'function' ? getPushIdentityKey() : (localStorage.getItem('fcm_anon_key') || '');
                 if (safeKey) {
-                    (async () => {
-                        let q = '';
-                        const user = auth && auth.currentUser;
-                        if (user) { try { q = '?auth=' + await user.getIdToken(); } catch (e) { } }
-                        fetch(`${FIREBASE_DB_URL}/userTokens/${encodeURIComponent(safeKey)}/newFilesEnabled.json${q}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(state)
-                        }).catch(() => { });
-                    })();
+                    const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+                    fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/register-token', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'set_new_files', scopeKey, safeKey, newFilesEnabled: state })
+                    }).catch(() => {});
                 }
             });
         }
