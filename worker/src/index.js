@@ -1664,6 +1664,30 @@ async function sendOtpEmailServerSide(toEmail, code, env) {
   const textBody = `Your ORVIX EDU verification code is: ${code}\n\nThis code expires in 10 minutes. Do not share it with anyone.`;
   const htmlBody = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#0b1220;color:#f8fafc;border-radius:12px;"><h2 style="color:#93c5fd;margin-top:0;">ORVIX EDU</h2><p>Your Faculty of Engineering - Shoubra verification code is:</p><div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#ffffff;background:#111a2e;padding:16px;text-align:center;border-radius:8px;margin:16px 0;">${code}</div><p style="color:#94a3b8;font-size:12px;">This code expires in 10 minutes.</p></div>`;
 
+  // 0. Mailjet Send API v3.1 if configured
+  if (env.MAILJET_API_KEY && env.MAILJET_SECRET_KEY) {
+    const basicAuth = btoa(`${env.MAILJET_API_KEY}:${env.MAILJET_SECRET_KEY}`);
+    const resp = await fetch("https://api.mailjet.com/v3.1/send", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        Messages: [
+          {
+            From: { Email: "vikingrise060@gmail.com", Name: "ORVIX EDU" },
+            To: [{ Email: toEmail }],
+            Subject: subject,
+            TextPart: textBody,
+            HTMLPart: htmlBody,
+          },
+        ],
+      }),
+    });
+    if (resp.ok) return { ok: true, provider: "mailjet" };
+  }
+
   // 1. Resend API if configured
   if (env.RESEND_API_KEY) {
     const resp = await fetch("https://api.resend.com/emails", {
