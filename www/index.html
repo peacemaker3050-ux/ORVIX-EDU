@@ -10736,19 +10736,25 @@ window.enableNotifications = async function () {
         async function admPersistScope(scopeKey, st) {
             st.parsed.admins = st.admins;
             st.parsed.subjectAdmins = st.subjectAdmins;
-            const escapedSubMap = {};
-            Object.entries(st.subjectAdmins).forEach(([em, arr]) => {
-                escapedSubMap[em.replace(/\./g, ',')] = arr;
-            });
-            const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes/${encodeURIComponent(scopeKey)}.json`, {
-                method: 'PATCH',
+            let idToken = '';
+            if (typeof auth !== 'undefined' && auth && auth.currentUser) {
+                try { idToken = await auth.currentUser.getIdToken(true); } catch (e) {}
+            }
+            const activeUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+            const resp = await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/admin/permissions', {
+                method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    data: JSON.stringify(st.parsed),
-                    CONFIG: { admins: st.admins, subjectAdmins: escapedSubMap }
+                    scopeKey,
+                    admins: st.admins,
+                    subjectAdmins: st.subjectAdmins,
+                    idToken,
+                    adminEmail: activeUser?.email || '',
+                    adminPassword: activeUser?.password || ''
                 })
             });
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const resData = await resp.json().catch(() => ({}));
+            if (!resp.ok || !resData.ok) throw new Error(resData.error || `HTTP ${resp.status}`);
             if (APP_SCOPE && buildScopeKey(APP_SCOPE) === scopeKey) {
                 CONFIG.admins = [...st.admins];
                 CONFIG.subjectAdmins = { ...st.subjectAdmins };

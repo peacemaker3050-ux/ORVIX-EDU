@@ -10,6 +10,7 @@ const OWNER_EMAILS = ["peacemaker3050@gmail.com", "hamdy447702@feng.bu.edu.eg"];
 
 // In-memory short-lived token/JWK caches per isolate
 let _fcmTokenCache = { token: "", expiresAt: 0 };
+let _rtdbTokenCache = { token: "", expiresAt: 0 };
 let _driveTokenCache = { token: "", expiresAt: 0 };
 let _jwkCache = { keys: [], expiresAt: 0 };
 
@@ -356,6 +357,93 @@ async function getFcmAccessToken(env) {
   }
   _fcmTokenCache = { token: data.access_token, expiresAt: now + 50 * 60 * 1000 };
   return data.access_token;
+}
+
+async function getRtdbAccessToken(env) {
+  const now = Date.now();
+  if (_rtdbTokenCache.token && now < _rtdbTokenCache.expiresAt) {
+    return _rtdbTokenCache.token;
+  }
+  const sa = getServiceAccount(env);
+  if (!sa || !sa.private_key || !sa.client_email) {
+    throw new Error("SERVICE_ACCOUNT_JSON missing or invalid");
+  }
+  const iat = Math.floor(now / 1000);
+  const exp = iat + 3600;
+  const header = { alg: "RS256", typ: "JWT" };
+  const claim = {
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
+    aud: "https://oauth2.googleapis.com/token",
+    iat,
+    exp,
+  };
+  const enc = new TextEncoder();
+  const unsigned = `${uint8ArrayToBase64Url(enc.encode(JSON.stringify(header)))}.${uint8ArrayToBase64Url(enc.encode(JSON.stringify(claim)))}`;
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToArrayBuffer(sa.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(unsigned)));
+  const jwt = `${unsigned}.${uint8ArrayToBase64Url(sig)}`;
+  const resp = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: jwt,
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok || !data.access_token) {
+    throw new Error(data.error_description || data.error || "Failed to get RTDB access token");
+  }
+  _rtdbTokenCache = { token: data.access_token, expiresAt: now + 50 * 60 * 1000 };
+  return data.access_token;
+}
+
+async function handleAdminPermissions(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(body.scopeKey, env);
+  const perm = await getCallerPermission(request, body, scopeKey, env);
+  if (!perm.allowed || perm.tier !== "owner") {
+    return jsonResponse(request, { error: "Owner permission required" }, 403);
+  }
+  const admins = Array.isArray(body.admins)
+    ? [...new Set(body.admins.map((e) => String(e || "").trim().toLowerCase()).filter(Boolean))]
+    : [];
+  const subIn = body.subjectAdmins && typeof body.subjectAdmins === "object" ? body.subjectAdmins : {};
+  const cleanSub = {};
+  const escapedSub = {};
+  for (const [k, arr] of Object.entries(subIn)) {
+    const em = decodeRtdbEmailKey(k);
+    if (!em || !Array.isArray(arr) || arr.length === 0) continue;
+    const uniq = [...new Set(arr.map((s) => String(s || "").trim()).filter(Boolean))];
+    if (uniq.length > 0) {
+      cleanSub[em] = uniq;
+      escapedSub[em.replace(/\./g, ",")] = uniq;
+    }
+  }
+  const rtdb = await getDatabase(scopeKey, env);
+  rtdb.admins = admins;
+  rtdb.subjectAdmins = cleanSub;
+  const dbToken = await getRtdbAccessToken(env);
+  const patchResp = await fetch(`${scopedDbBase(scopeKey, env)}/.json?access_token=${encodeURIComponent(dbToken)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      data: JSON.stringify(rtdb),
+      CONFIG: { admins, subjectAdmins: escapedSub },
+    }),
+  });
+  if (!patchResp.ok) {
+    const errTxt = await patchResp.text();
+    return jsonResponse(request, { error: `RTDB write failed: ${errTxt}` }, 500);
+  }
+  return jsonResponse(request, { ok: true, scopeKey, admins, subjectAdmins: cleanSub });
 }
 
 async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env) {
@@ -1439,6 +1527,9 @@ export default {
       }
       if (path === "/debug/tokens" && request.method === "GET") {
         return await handleDebugTokens(request, env);
+      }
+      if (path === "/admin/permissions" && request.method === "POST") {
+        return await handleAdminPermissions(request, env);
       }
       if (path === "/send-notification" && request.method === "POST") {
         return await handleSendNotification(request, env);
