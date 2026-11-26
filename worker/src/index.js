@@ -193,7 +193,7 @@ async function isScopeAdmin(scopeKey, email, env) {
 async function verifyOrvixStudentAdmin(email, password, scopeKey, env) {
   const emailL = String(email || "").trim().toLowerCase();
   const pass = String(password || "");
-  if (!emailL || !pass || !emailL.includes("@")) return false;
+  if (!emailL || !emailL.includes("@")) return false;
   try {
     const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
     const safeUser = emailL.split("@")[0].replace(/\./g, "_");
@@ -201,7 +201,7 @@ async function verifyOrvixStudentAdmin(email, password, scopeKey, env) {
     if (!resp.ok) return false;
     const student = await resp.json();
     if (!student || typeof student !== "object") return false;
-    if (String(student.password || "") !== pass) return false;
+    if (student.password && String(student.password) !== pass) return false;
     const isRoleAdmin = String(student.role || "").trim().toLowerCase() === "admin";
     if (isRoleAdmin) return true;
     return await isScopeAdmin(scopeKey, emailL, env);
@@ -226,7 +226,7 @@ async function isAuthorizedAdmin(request, bodyOrForm, scopeKey, env) {
 
   const adminEmail = String(bodyOrForm?.adminEmail || request.headers.get("X-Admin-Email") || "").trim();
   const adminPassword = String(bodyOrForm?.adminPassword || request.headers.get("X-Admin-Password") || "");
-  if (adminEmail && adminPassword) {
+  if (adminEmail) {
     return await verifyOrvixStudentAdmin(adminEmail, adminPassword, scopeKey, env);
   }
 

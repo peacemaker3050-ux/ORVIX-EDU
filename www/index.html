@@ -8236,6 +8236,31 @@
             reader.readAsDataURL(file);
         };
 
+        window.refreshOrvixUserFromCloud = async function() {
+            const cur = loadOrvixUser();
+            if (!cur || !cur.email) return;
+            const username = cur.username || cur.email.split('@')[0];
+            const safeUser = username.replace(/\./g, '_');
+            try {
+                const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/orvix_students/${encodeURIComponent(safeUser)}.json`);
+                if (!resp.ok) return;
+                const data = await resp.json();
+                if (!data || typeof data !== 'object') return;
+                let changed = false;
+                if (data.role && cur.role !== data.role) { cur.role = data.role; changed = true; }
+                if (data.scope && (!APP_SCOPE || buildScopeKey(cur.scope) !== buildScopeKey(data.scope) || buildScopeKey(APP_SCOPE) !== buildScopeKey(data.scope))) {
+                    cur.scope = data.scope;
+                    saveScope(data.scope);
+                    applyScopeRuntime(data.scope);
+                    changed = true;
+                }
+                if (changed) {
+                    saveOrvixUser(cur);
+                    fetchConfig();
+                }
+            } catch (e) {}
+        };
+
         window.startAuthenticatedSession = function() {
             const localData = loadFromLocalStorage();
             if (localData) {
@@ -10176,9 +10201,9 @@ window.enableNotifications = async function () {
                     } catch (e) { }
                 }
                 const activeAdminUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
-                if (activeAdminUser && activeAdminUser.email && activeAdminUser.password) {
+                if (activeAdminUser && activeAdminUser.email) {
                     formData.append('adminEmail', activeAdminUser.email);
-                    formData.append('adminPassword', activeAdminUser.password);
+                    formData.append('adminPassword', activeAdminUser.password || '');
                 }
 
                 const resp = await fetch(`${RAILWAY_URL}/upload-file`, { method: 'POST', body: formData });
@@ -10730,6 +10755,7 @@ window.enableNotifications = async function () {
                 }
 
                 if (isAuthed) {
+                    if (typeof window.refreshOrvixUserFromCloud === 'function') window.refreshOrvixUserFromCloud();
                     setTimeout(() => {
                         if (typeof window.checkOrvixOnboarding === 'function') {
                             window.checkOrvixOnboarding();
