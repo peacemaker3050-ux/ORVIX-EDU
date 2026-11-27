@@ -2240,6 +2240,64 @@ async function handleAuthUpdateProfile(request, env) {
   return jsonResponse(request, { ok: true, user: updated });
 }
 
+async function handleAppVersionGet(request, env) {
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const dbToken = await getRtdbAccessToken(env);
+  const resp = await fetch(`${base}/app_meta/latest_version.json?access_token=${encodeURIComponent(dbToken)}`);
+  const data = resp.ok ? await resp.json() : null;
+  if (!data || typeof data !== "object") {
+    return jsonResponse(request, {
+      ok: true,
+      versionCode: 1,
+      versionName: "1.0.0",
+      downloadUrl: "https://github.com/peacemaker3050-ux/ORVIX-EDU/releases/latest/download/app-release.apk",
+      releaseNotes: "",
+    });
+  }
+  return jsonResponse(request, { ok: true, ...data });
+}
+
+async function handlePublishUpdate(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(body.scopeKey, env);
+  const perm = await getCallerPermission(request, body, scopeKey, env);
+  if (!perm.allowed || perm.tier !== "owner") {
+    return jsonResponse(request, { ok: false, error: "Owner permission required" }, 403);
+  }
+  const versionCode = Number(body.versionCode || 1);
+  const versionName = String(body.versionName || "1.0.0").trim();
+  const downloadUrl = String(body.downloadUrl || "https://github.com/peacemaker3050-ux/ORVIX-EDU/releases/latest/download/app-release.apk").trim();
+  const releaseNotes = String(body.releaseNotes || "").trim();
+  const payload = { versionCode, versionName, downloadUrl, releaseNotes, publishedAt: Date.now() };
+
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const dbToken = await getRtdbAccessToken(env);
+  const putResp = await fetch(`${base}/app_meta/latest_version.json?access_token=${encodeURIComponent(dbToken)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!putResp.ok) {
+    return jsonResponse(request, { ok: false, error: "Failed to save version marker" }, 500);
+  }
+
+  let totalSent = 0;
+  if (body.notify !== false) {
+    const scopes = await getAllScopeKeys(env);
+    for (const sk of scopes) {
+      const r = await sendFcmAll(
+        `🚀 Update Available — ORVIX EDU v${versionName}`,
+        releaseNotes || "A mandatory update is available. Tap to download the latest version.",
+        sk,
+        env,
+        { type: "app_update", versionCode, versionName, downloadUrl }
+      );
+      totalSent += Number(r?.success || 0);
+    }
+  }
+  return jsonResponse(request, { ok: true, ...payload, totalNotified: totalSent });
+}
+
 async function handleAdminUsers(request, env) {
   const body = await request.json().catch(() => ({}));
   const scopeKey = normalizeScopeKey(body.scopeKey, env);
@@ -2445,6 +2503,12 @@ export default {
 
       if (path === "/health" && request.method === "GET") {
         return jsonResponse(request, { status: "ok", service: "UniBot Worker API" });
+      }
+      if (path === "/app-version" && request.method === "GET") {
+        return await handleAppVersionGet(request, env);
+      }
+      if (path === "/admin/publish-update" && request.method === "POST") {
+        return await handlePublishUpdate(request, env);
       }
       if (path === "/send-otp" && request.method === "POST") {
         return await handleSendOtp(request, env);
