@@ -6560,14 +6560,27 @@
                 <!-- Register Fields -->
                 <div id="auth-register-fields">
                     <div class="form-group" style="margin-bottom: 12px;">
+                        <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Account Type</label>
+                        <div style="display:flex;gap:8px;background:#111a2e;padding:4px;border-radius:10px;border:1px solid rgba(148,163,184,0.18);">
+                            <button id="reg-role-student" type="button" onclick="window.setRegAccountType('student')" style="flex:1;padding:8px;border:none;border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer;background:#2563eb;color:#fff;">Student</button>
+                            <button id="reg-role-teacher" type="button" onclick="window.setRegAccountType('teacher')" style="flex:1;padding:8px;border:none;border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer;background:transparent;color:#94a3b8;">Teacher</button>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 12px;">
                         <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Full Name</label>
-                        <input type="text" id="reg-name" class="form-input" placeholder="e.g. Ahmed Ali" oninput="window.validateRegistrationForm()" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%;">
+                        <input type="text" id="reg-name" class="form-input" placeholder="e.g. Ahmed Ali" oninput="window.validateRegistrationForm(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%;">
                     </div>
 
                     <div class="form-group" style="margin-bottom: 12px;">
                         <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">University Email (@feng.bu.edu.eg)</label>
-                        <input type="email" id="reg-email" class="form-input" placeholder="username@feng.bu.edu.eg" oninput="window.validateRegistrationForm()" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; direction: ltr; width: 100%;" autocomplete="off" autocapitalize="none">
+                        <input type="email" id="reg-email" class="form-input" placeholder="username@feng.bu.edu.eg" oninput="window.validateRegistrationForm(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; direction: ltr; width: 100%;" autocomplete="off" autocapitalize="none">
                         <div id="reg-email-err" style="display: none; font-size: 11px; color: #f87171; margin-top: 4px;">Email must end with @feng.bu.edu.eg</div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Phone Number</label>
+                        <input type="tel" id="reg-phone" class="form-input" placeholder="e.g. 01012345678" oninput="window.validateRegistrationForm(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; direction: ltr; width: 100%;">
                     </div>
 
                     <div class="form-group" style="margin-bottom: 12px;">
@@ -6577,33 +6590,39 @@
 
                     <div class="form-group" style="margin-bottom: 12px;">
                         <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Gender</label>
-                        <select id="reg-gender" class="form-select" onchange="window.validateRegistrationForm()" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%;">
+                        <select id="reg-gender" class="form-select" onchange="window.validateRegistrationForm(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%;">
                             <option value="">Select Gender</option>
                             <option value="male">Male</option>
                             <option value="female">Female</option>
                         </select>
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 12px;">
-                        <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Department</label>
-                        <select id="reg-department" class="form-select" onchange="window.onRegDepartmentChange()" style="border-radius: 10px; padding: 11px 12px; font-size: 13px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%;">
-                            <option value="">Select Department</option>
-                        </select>
+                    <div id="reg-academic-fields">
+                        <div class="form-group" style="margin-bottom: 12px;">
+                            <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Department</label>
+                            <select id="reg-department" class="form-select" onchange="window.onRegDepartmentChange(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%;">
+                                <option value="">Select Department</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 12px;">
+                            <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Academic Program</label>
+                            <select id="reg-program" class="form-select" disabled onchange="window.validateRegistrationForm(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%; opacity: 0.5;">
+                                <option value="">Select Program</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 16px;">
+                            <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Academic Year</label>
+                            <select id="reg-year" class="form-select" disabled onchange="window.validateRegistrationForm(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%; opacity: 0.5;">
+                                <option value="">Select Academic Year</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <div class="form-group" style="margin-bottom: 12px;">
-                        <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Academic Program</label>
-                        <select id="reg-program" class="form-select" disabled onchange="window.validateRegistrationForm()" style="border-radius: 10px; padding: 11px 12px; font-size: 13px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%; opacity: 0.5;">
-                            <option value="">Select Program</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group" style="margin-bottom: 16px;">
-                        <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Academic Year</label>
-                        <select id="reg-year" class="form-select" disabled onchange="window.validateRegistrationForm()" style="border-radius: 10px; padding: 11px 12px; font-size: 13px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%; opacity: 0.5;">
-                            <option value="">Select Academic Year</option>
-                        </select>
-                    </div>
+                    <button id="reg-save-profile-btn" type="button" onclick="window.saveOrvixProfileFromModal()" class="btn-save" style="display: none; background: linear-gradient(135deg, #10b981, #059669); border-radius: 12px; padding: 13px; font-weight: 800; font-size: 14.5px; width: 100%; margin: 0 0 10px 0;">
+                        Save Profile Changes
+                    </button>
 
                     <button id="reg-submit-btn" type="button" disabled onclick="window.orvixSendVerificationCode()" class="btn-save" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8); border-radius: 12px; padding: 13px; font-weight: 800; font-size: 14.5px; opacity: 0.5; cursor: not-allowed; width: 100%; margin: 0;">
                         Send Verification Code
@@ -6835,17 +6854,16 @@
                 </div>
                 <div class="menu-item" onclick="window.openScopeSelector(true)"><span data-i18n="menu_scope">Academic Scope</span></div>
                 <div class="menu-item" onclick="window.openAttendanceModal()"><span data-i18n="menu_attendance">Attendance</span></div>
-                <div class="menu-item" onclick="window.openFavoritesModal()"><span data-i18n="menu_favorites">Favorites</span></div>
-                <div class="menu-item" onclick="window.openGradeTracker()"><span data-i18n="menu_grades">Grade Tracker</span></div>
-                <div class="menu-item" onclick="window.openQuickLinksModal()"><span data-i18n="menu_quick_links">Quick Links</span></div>
-                <div class="menu-item" onclick="window.openSchedule()"><span data-i18n="menu_schedule">Scheduler</span></div>
-                <div class="menu-item" onclick="window.openFx991Calculator()"><span data-i18n="menu_calc">Scientific Calculator</span></div>
-                <div class="menu-item" onclick="window.openShoubraAI()"><span data-i18n="menu_ai">Shoubra AI</span></div>
-                <div class="menu-item" onclick="window.testNotification()"><span data-i18n="menu_test_notif">Test Notification</span></div>
-                <div class="menu-item" onclick="window.openTodoModal()"><span data-i18n="menu_todo">To-Do List</span></div>
-                <div class="menu-item" onclick="openVoiceNotes(); document.getElementById('menu-dropdown').classList.remove('active');"><span data-i18n="menu_voice">Voice Notes</span></div>
-                <div class="menu-item" onclick="window.openPollModal()"><span data-i18n="menu_vote">Vote</span></div>
-                <div class="menu-item" onclick="window.openWeeklyTasksModal()"><span data-i18n="menu_weekly">Weekly Tasks</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openFavoritesModal()"><span data-i18n="menu_favorites">Favorites</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openGradeTracker()"><span data-i18n="menu_grades">Grade Tracker</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openQuickLinksModal()"><span data-i18n="menu_quick_links">Quick Links</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openSchedule()"><span data-i18n="menu_schedule">Scheduler</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openFx991Calculator()"><span data-i18n="menu_calc">Scientific Calculator</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openShoubraAI()"><span data-i18n="menu_ai">Shoubra AI</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openTodoModal()"><span data-i18n="menu_todo">To-Do List</span></div>
+                <div class="menu-item student-only-menu" onclick="openVoiceNotes(); document.getElementById('menu-dropdown').classList.remove('active');"><span data-i18n="menu_voice">Voice Notes</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openPollModal()"><span data-i18n="menu_vote">Vote</span></div>
+                <div class="menu-item student-only-menu" onclick="window.openWeeklyTasksModal()"><span data-i18n="menu_weekly">Weekly Tasks</span></div>
 
                 <div class="menu-divider"></div>
                 <div class="menu-item" onclick="window.openOrvixSettings()"><span data-i18n="menu_settings">Settings</span></div>
@@ -7326,6 +7344,10 @@
                     style="margin-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px;"></div>
             </div>
             <div id="tab-data" class="tab-content" style="padding:12px 14px 28px;">
+                <!-- Teacher Scopes Strip (shown for Teacher / Subject Admin accounts) -->
+                <div id="teacher-scopes-strip-wrap" class="home-subjects-strip-wrap" style="display:none;border-radius:14px;border:1px solid rgba(148,163,184,0.14);margin-bottom:8px;padding:6px 10px;">
+                    <div class="home-subjects-strip" id="teacher-scopes-strip"></div>
+                </div>
                 <!-- Top Subject Picker (mirrors student Home strip) -->
                 <div class="home-subjects-strip-wrap" style="border-radius:14px;border:1px solid rgba(148,163,184,0.14);margin-bottom:10px;padding:6px 10px;">
                     <div class="home-subjects-strip" id="admin-subjects-strip"></div>
@@ -7336,8 +7358,8 @@
                 </div>
 
                 <!-- Two Side-by-Side Panels: Doctors | Folders -->
-                <div class="home-split-grid" style="margin-bottom:12px;">
-                    <div class="home-split-col">
+                <div class="home-split-grid" id="admin-data-split-grid" style="margin-bottom:12px;">
+                    <div class="home-split-col" id="admin-doc-col">
                         <div class="home-col-header">
                             <div class="home-col-title">Doctors</div>
                         </div>
@@ -7347,7 +7369,7 @@
                             <button type="button" class="btn-sm btn-edit" style="margin:0;padding:0 10px;font-weight:700;" onclick="window.adminCreateDoctor()">+</button>
                         </div>
                     </div>
-                    <div class="home-split-col">
+                    <div class="home-split-col" id="admin-sec-col">
                         <div class="home-col-header">
                             <div class="home-col-title" id="admin-sec-title">Folders</div>
                             <button type="button" class="home-col-back" id="admin-sec-back" style="display:none;" onclick="window.adminPopFolder()">Back</button>
@@ -8214,19 +8236,115 @@
             }
         };
 
+        window._regAccountType = 'student';
+        window.setRegAccountType = function(role) {
+            window._regAccountType = (role === 'teacher') ? 'teacher' : 'student';
+            const sBtn = document.getElementById('reg-role-student');
+            const tBtn = document.getElementById('reg-role-teacher');
+            const acadWrap = document.getElementById('reg-academic-fields');
+            if (sBtn && tBtn) {
+                sBtn.style.background = window._regAccountType === 'student' ? '#2563eb' : 'transparent';
+                sBtn.style.color = window._regAccountType === 'student' ? '#ffffff' : '#94a3b8';
+                tBtn.style.background = window._regAccountType === 'teacher' ? '#2563eb' : 'transparent';
+                tBtn.style.color = window._regAccountType === 'teacher' ? '#ffffff' : '#94a3b8';
+            }
+            if (acadWrap) acadWrap.style.display = window._regAccountType === 'teacher' ? 'none' : 'block';
+            if (window.validateRegistrationForm) window.validateRegistrationForm();
+        };
+
         window.openOrvixAuthModal = function() {
             const menu = document.getElementById('menu-dropdown');
             if (menu) menu.classList.remove('active');
             const overlay = document.getElementById('orvix-auth-overlay');
             if (!overlay) return;
+            const isAuth = window.isOrvixAuthenticated();
             const closeBtn = document.getElementById('orvix-auth-close-btn');
-            if (closeBtn) closeBtn.style.display = window.isOrvixAuthenticated() ? 'flex' : 'none';
+            if (closeBtn) closeBtn.style.display = isAuth ? 'flex' : 'none';
             initRegistrationDropdowns();
             window.switchAuthTab('register');
+            const u = orvixUser || loadOrvixUser();
+            window.setRegAccountType(u && u.accountType === 'teacher' ? 'teacher' : 'student');
+            if (u) {
+                const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+                setVal('reg-name', u.name || '');
+                setVal('reg-email', u.email || '');
+                setVal('reg-phone', u.phone || '');
+                setVal('reg-password', u.password || '');
+                setVal('reg-gender', u.gender || '');
+                setVal('login-email', u.email || '');
+                const deptVal = u.department || (u.scope && u.scope.department) || '';
+                if (deptVal) {
+                    setVal('reg-department', deptVal);
+                    window.onRegDepartmentChange();
+                    const progVal = u.program || (u.scope && u.scope.program) || '';
+                    const yearVal = u.year || (u.scope && u.scope.year) || '';
+                    if (progVal) setVal('reg-program', progVal);
+                    if (yearVal) setVal('reg-year', yearVal);
+                }
+            }
+            const saveProfileBtn = document.getElementById('reg-save-profile-btn');
+            const regSubmitBtn = document.getElementById('reg-submit-btn');
+            if (saveProfileBtn) saveProfileBtn.style.display = isAuth ? 'block' : 'none';
+            if (regSubmitBtn) regSubmitBtn.style.display = isAuth ? 'none' : 'block';
+            window.validateRegistrationForm();
             document.getElementById('orvix-step-email').style.display = 'block';
             document.getElementById('orvix-step-otp').style.display = 'none';
             document.getElementById('orvix-step-photo').style.display = 'none';
             overlay.style.display = 'flex';
+        };
+
+        window.syncOrvixProfileEditsIfAuth = function() {
+            if (!window.isOrvixAuthenticated()) return;
+            const cur = orvixUser || loadOrvixUser();
+            if (!cur) return;
+            const getVal = (id) => (document.getElementById(id)?.value || '').trim();
+            const name = getVal('reg-name');
+            const email = getVal('reg-email').toLowerCase();
+            const phone = getVal('reg-phone');
+            const gender = getVal('reg-gender');
+            const department = getVal('reg-department');
+            const isBasic = department === 'Department of Basic Engineering Sciences';
+            const program = isBasic ? '' : getVal('reg-program');
+            const year = isBasic ? 'prep' : getVal('reg-year');
+            if (name) cur.name = name;
+            if (email && /^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
+                cur.email = email;
+                cur.username = email.split('@')[0];
+            }
+            cur.phone = phone;
+            cur.accountType = window._regAccountType || cur.accountType || 'student';
+            if (gender) cur.gender = gender;
+            if (cur.accountType !== 'teacher') {
+                if (department) cur.department = department;
+                cur.program = program;
+                if (year) cur.year = year;
+            }
+            saveOrvixUser(cur);
+            updateOrvixProfileUI();
+            if (window.updateAdminMenuVisibility) window.updateAdminMenuVisibility();
+            try {
+                const safeUser = (cur.username || cur.email.split('@')[0]).replace(/\./g, '_');
+                fetch(`${FIREBASE_DB_ROOT_URL}/orvix_students/${encodeURIComponent(safeUser)}.json`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        name: cur.name,
+                        email: cur.email,
+                        phone: cur.phone || '',
+                        accountType: cur.accountType,
+                        gender: cur.gender || '',
+                        department: cur.department || '',
+                        program: cur.program || '',
+                        year: cur.year || '',
+                        lastActive: Date.now()
+                    })
+                }).catch(() => {});
+            } catch (e) {}
+        };
+
+        window.saveOrvixProfileFromModal = function() {
+            window.syncOrvixProfileEditsIfAuth();
+            showToast('Profile saved', 'success');
+            window.closeOrvixAuthModal();
         };
 
         window.closeOrvixAuthModal = function() {
@@ -8312,8 +8430,9 @@
             const emailValid = /^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email);
             if (errEl) errEl.style.display = (email.length > 0 && !emailValid) ? 'block' : 'none';
 
+            const isTeacher = window._regAccountType === 'teacher';
             const isBasic = dept === 'Department of Basic Engineering Sciences';
-            const academicValid = dept && (isBasic || (prog && year));
+            const academicValid = isTeacher ? true : Boolean(dept && (isBasic || (prog && year)));
             const allValid = Boolean(name && emailValid && pass.length >= 6 && gender && academicValid);
 
             if (btn) {
@@ -8331,15 +8450,17 @@
             }
             const name = document.getElementById('reg-name').value.trim();
             const email = document.getElementById('reg-email').value.trim().toLowerCase();
+            const phone = (document.getElementById('reg-phone')?.value || '').trim();
             const password = document.getElementById('reg-password').value.trim();
             const gender = document.getElementById('reg-gender').value;
-            const department = document.getElementById('reg-department').value;
+            const isTeacher = window._regAccountType === 'teacher';
+            const department = isTeacher ? '' : document.getElementById('reg-department').value;
             const isBasic = department === 'Department of Basic Engineering Sciences';
-            const program = isBasic ? '' : document.getElementById('reg-program').value;
-            const year = isBasic ? '' : document.getElementById('reg-year').value;
+            const program = (isTeacher || isBasic) ? '' : document.getElementById('reg-program').value;
+            const year = (isTeacher || isBasic) ? '' : document.getElementById('reg-year').value;
             const username = email.split('@')[0];
 
-            pendingOrvixAuth = { name, username, email, password, gender, department, program, year, photo: '' };
+            pendingOrvixAuth = { name, username, email, phone, password, gender, accountType: isTeacher ? 'teacher' : 'student', department, program, year, photo: '' };
             try { localStorage.setItem(ORVIX_PENDING_AUTH_KEY, JSON.stringify(pendingOrvixAuth)); } catch (e) {}
 
             const btn = document.getElementById('reg-submit-btn');
@@ -8516,8 +8637,9 @@
 
         window.orvixCompleteRegistration = function(skipPhoto) {
             const photo = skipPhoto ? '' : (pendingOrvixAuth.photo || '');
+            const isTeacher = pendingOrvixAuth.accountType === 'teacher';
             const isBasic = pendingOrvixAuth.department === 'Department of Basic Engineering Sciences';
-            const scope = {
+            const scope = isTeacher ? (APP_SCOPE || { department: 'ميكانيكا', year: 'second', term: 'term2' }) : {
                 program: pendingOrvixAuth.program || 'credit',
                 department: pendingOrvixAuth.department,
                 year: isBasic ? 'prep' : (pendingOrvixAuth.year || 'first'),
@@ -8528,11 +8650,13 @@
                 name: pendingOrvixAuth.name,
                 username: pendingOrvixAuth.username,
                 email: pendingOrvixAuth.email,
+                phone: pendingOrvixAuth.phone || '',
                 password: pendingOrvixAuth.password,
                 gender: pendingOrvixAuth.gender,
-                department: pendingOrvixAuth.department,
-                program: pendingOrvixAuth.program,
-                year: pendingOrvixAuth.year,
+                accountType: isTeacher ? 'teacher' : 'student',
+                department: pendingOrvixAuth.department || '',
+                program: pendingOrvixAuth.program || '',
+                year: pendingOrvixAuth.year || '',
                 photo: photo,
                 verified: true,
                 scope: scope,
@@ -8549,6 +8673,8 @@
                 body: JSON.stringify({
                     name: userObj.name,
                     email: userObj.email,
+                    phone: userObj.phone || '',
+                    accountType: userObj.accountType,
                     password: userObj.password,
                     gender: userObj.gender,
                     department: userObj.department,
@@ -8597,8 +8723,10 @@
                     name: data.name || username,
                     username,
                     email: data.email || email,
+                    phone: data.phone || '',
                     password,
                     gender: data.gender || 'male',
+                    accountType: data.accountType || 'student',
                     department: data.department || '',
                     program: data.program || '',
                     year: data.year || '',
@@ -9652,8 +9780,68 @@
             },
             saveRegistry(reg) {
                 localStorage.setItem('orvix_offline_registry', JSON.stringify(reg));
+                const fs = window.Capacitor?.Plugins?.Filesystem;
+                if (fs) {
+                    fs.writeFile({
+                        path: 'orvix_offline_registry.json',
+                        data: JSON.stringify(reg),
+                        directory: 'DATA',
+                        encoding: 'utf8'
+                    }).catch(() => {});
+                }
                 window.updateOfflineBadgeCount();
                 if (typeof renderKeyboard === 'function') renderKeyboard();
+            },
+            async verifyRegistryOnStartup() {
+                const fs = window.Capacitor?.Plugins?.Filesystem;
+                const storage = window.Capacitor?.Plugins?.UniBotStorage;
+                let reg = this.getRegistry();
+                if ((!reg || reg.length === 0) && fs) {
+                    try {
+                        const rf = await fs.readFile({ path: 'orvix_offline_registry.json', directory: 'DATA', encoding: 'utf8' });
+                        const parsed = JSON.parse(rf.data || '[]');
+                        if (Array.isArray(parsed) && parsed.length > 0) reg = parsed;
+                    } catch (e) {}
+                }
+                if (!Array.isArray(reg) || reg.length === 0) return [];
+                let sharedMap = new Map();
+                if (storage) {
+                    try {
+                        const res = await storage.listDownloads();
+                        (res?.files || []).forEach(f => sharedMap.set(f.name, f));
+                    } catch (e) {}
+                }
+                const verified = [];
+                for (const r of reg) {
+                    if (!r) continue;
+                    let exists = false;
+                    if (fs && r.relPath) {
+                        try {
+                            const st = await fs.stat({ path: r.relPath, directory: 'DATA' });
+                            if (st && typeof st.size === 'number' && st.size > 0) {
+                                exists = true;
+                                r.size = st.size;
+                                if (!r.webviewUrl || !r.nativeUri) {
+                                    const uriRes = await fs.getUri({ path: r.relPath, directory: 'DATA' });
+                                    r.nativeUri = uriRes.uri;
+                                    r.webviewUrl = window.Capacitor.convertFileSrc(uriRes.uri);
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                    if (!exists && (sharedMap.has(r.diskName) || sharedMap.has(r.name))) {
+                        const sf = sharedMap.get(r.diskName) || sharedMap.get(r.name);
+                        if (sf && sf.size > 0) {
+                            exists = true;
+                            r.uri = sf.uri;
+                            r.size = sf.size;
+                            r.storage = 'shared';
+                        }
+                    }
+                    if (exists) verified.push(r);
+                }
+                this.saveRegistry(verified);
+                return verified;
             },
             cleanName(name) {
                 return (name || 'file').replace(/[^a-zA-Z0-9_\u0600-\u06FF.-]/g, '_');
@@ -9706,41 +9894,52 @@
                 }
             },
             async getLocalRecord(url, fileName) {
-                const reg = await this.syncFromSharedDownloads();
+                const reg = this.getRegistry();
                 const driveId = this.extractDriveId(url);
                 const cleanTarget = this.cleanName(fileName);
                 const found = reg.find(r =>
                     (driveId && r.driveId === driveId) ||
                     (fileName && (r.name === fileName || r.diskName === fileName || this.cleanName(r.name) === cleanTarget))
                 );
-                if (found && found.storage === 'shared' && found.uri) return found;
+                if (!found) return null;
 
                 const fs = window.Capacitor?.Plugins?.Filesystem;
-                if (found && fs && found.relPath) {
+                if (fs && found.relPath) {
                     try {
                         const st = await fs.stat({ path: found.relPath, directory: 'DATA' });
-                        if (st && typeof st.size === 'number' && st.size === 0) throw new Error('Empty cached file');
-                        if (!found.webviewUrl || !found.nativeUri) {
-                            const uriRes = await fs.getUri({ path: found.relPath, directory: 'DATA' });
-                            found.nativeUri = uriRes.uri;
-                            found.webviewUrl = window.Capacitor.convertFileSrc(uriRes.uri);
+                        if (st && typeof st.size === 'number' && st.size > 0) {
+                            if (!found.webviewUrl || !found.nativeUri) {
+                                const uriRes = await fs.getUri({ path: found.relPath, directory: 'DATA' });
+                                found.nativeUri = uriRes.uri;
+                                found.webviewUrl = window.Capacitor.convertFileSrc(uriRes.uri);
+                            }
+                            return found;
                         }
-                        return found;
-                    } catch (e) {
-                        this.saveRegistry(reg.filter(r => r.name !== found.name));
-                        return null;
+                    } catch (e) {}
+                }
+                if (found.storage === 'shared' && found.uri) {
+                    const storage = window.Capacitor?.Plugins?.UniBotStorage;
+                    if (storage) {
+                        try {
+                            const res = await storage.listDownloads();
+                            const match = (res?.files || []).find(f => f.uri === found.uri || f.name === found.diskName || f.name === found.name);
+                            if (match && match.size > 0) return found;
+                        } catch (e) {}
                     }
                 }
-                return found || null;
+                this.saveRegistry(reg.filter(r => r !== found));
+                return null;
             },
             async readLocalAsUint8Array(record) {
-                const storage = window.Capacitor?.Plugins?.UniBotStorage;
-                if (storage && record && (record.storage === 'shared' || record.uri)) {
-                    const res = await storage.readDownloadBase64({ uri: record.uri || null, name: record.diskName || record.name });
-                    const binStr = atob(res.data);
-                    const bytes = new Uint8Array(binStr.length);
-                    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-                    return bytes;
+                const fs = window.Capacitor?.Plugins?.Filesystem;
+                if (fs && record && record.relPath) {
+                    try {
+                        const res = await fs.readFile({ path: record.relPath, directory: 'DATA' });
+                        const binStr = atob(res.data);
+                        const bytes = new Uint8Array(binStr.length);
+                        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+                        return bytes;
+                    } catch (e) {}
                 }
                 if (record && record.webviewUrl) {
                     try {
@@ -9748,9 +9947,9 @@
                         if (resp.ok) return new Uint8Array(await resp.arrayBuffer());
                     } catch (e) {}
                 }
-                const fs = window.Capacitor?.Plugins?.Filesystem;
-                if (fs && record && record.relPath) {
-                    const res = await fs.readFile({ path: record.relPath, directory: 'DATA' });
+                const storage = window.Capacitor?.Plugins?.UniBotStorage;
+                if (storage && record && (record.storage === 'shared' || record.uri)) {
+                    const res = await storage.readDownloadBase64({ uri: record.uri || null, name: record.diskName || record.name });
                     const binStr = atob(res.data);
                     const bytes = new Uint8Array(binStr.length);
                     for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
@@ -9817,39 +10016,33 @@
                         }
                     }
 
+                    const uriRes = await fs.getUri({ path: relPath, directory: 'DATA' });
+                    const nativeUri = uriRes.uri;
+                    const webviewUrl = window.Capacitor.convertFileSrc(nativeUri);
+                    const st = await fs.stat({ path: relPath, directory: 'DATA' }).catch(() => ({ size: 0 }));
                     const storage = window.Capacitor?.Plugins?.UniBotStorage;
                     const diskName = this.cleanName(fileName || 'downloaded_file');
-                    let record;
+                    let sharedUri = null;
                     if (storage) {
-                        const saved = await storage.saveFromAppFile({ relPath, fileName: diskName });
-                        record = {
-                            id: driveId || diskName,
-                            driveId: driveId || null,
-                            url: url || '',
-                            name: fileName || diskName,
-                            diskName: saved.name || diskName,
-                            uri: saved.uri,
-                            size: Number(saved.size || 0),
-                            date: Number(saved.dateModified || Date.now()),
-                            type: type || 'file',
-                            storage: 'shared'
-                        };
-                    } else {
-                        const uriRes = await fs.getUri({ path: relPath, directory: 'DATA' });
-                        const nativeUri = uriRes.uri;
-                        const webviewUrl = window.Capacitor.convertFileSrc(nativeUri);
-                        record = {
-                            id: driveId || safeName,
-                            driveId: driveId || null,
-                            url: url || '',
-                            name: fileName || safeName,
-                            relPath: relPath,
-                            nativeUri: nativeUri,
-                            webviewUrl: webviewUrl,
-                            date: Date.now(),
-                            type: type || 'file'
-                        };
+                        try {
+                            const saved = await storage.saveFromAppFile({ relPath, fileName: diskName });
+                            sharedUri = saved?.uri || null;
+                        } catch (e) {}
                     }
+                    const record = {
+                        id: driveId || safeName,
+                        driveId: driveId || null,
+                        url: url || '',
+                        name: fileName || diskName,
+                        diskName: diskName,
+                        relPath: relPath,
+                        nativeUri: nativeUri,
+                        webviewUrl: webviewUrl,
+                        uri: sharedUri,
+                        size: Number(st?.size || 0),
+                        date: Date.now(),
+                        type: type || 'file'
+                    };
 
                     const reg = this.getRegistry().filter(r => r.name !== record.name && r.diskName !== record.diskName);
                     reg.unshift(record);
@@ -9978,15 +10171,15 @@
         function detectViewerKind(fileName, url, type) {
             const n = (fileName || '').toLowerCase();
             const u = (url || '').toLowerCase();
-            if (n.endsWith('.mp4') || n.endsWith('.webm') || n.endsWith('.mkv') || n.endsWith('.mov') || n.endsWith('.avi') || type === 'video') return 'video';
+            if (n.endsWith('.mp4') || n.endsWith('.webm') || n.endsWith('.mkv') || n.endsWith('.mov') || n.endsWith('.avi') || n.endsWith('.m4v') || n.endsWith('.3gp') || type === 'video') return 'video';
             if (n.endsWith('.mp3') || n.endsWith('.wav') || n.endsWith('.m4a') || n.endsWith('.ogg') || n.endsWith('.aac') || n.endsWith('.opus') || type === 'audio') return 'audio';
-            if (n.endsWith('.jpg') || n.endsWith('.jpeg') || n.endsWith('.png') || n.endsWith('.webp') || n.endsWith('.gif') || n.endsWith('.bmp') || type === 'image') return 'image';
+            if (n.endsWith('.jpg') || n.endsWith('.jpeg') || n.endsWith('.png') || n.endsWith('.webp') || n.endsWith('.gif') || n.endsWith('.bmp') || n.endsWith('.svg') || type === 'image') return 'image';
             if (n.endsWith('.pdf') || u.includes('/document/') || u.includes('/presentation/')) return 'pdf';
             if (n.endsWith('.docx') || n.endsWith('.doc')) return 'word';
             if (n.endsWith('.pptx') || n.endsWith('.ppt')) return 'ppt';
             if (n.endsWith('.xlsx') || n.endsWith('.xls') || n.endsWith('.csv') || u.includes('/spreadsheets/')) return 'excel';
-            if (n.endsWith('.txt') || n.endsWith('.md') || n.endsWith('.json') || n.endsWith('.log')) return 'text';
-            return 'pdf';
+            if (n.endsWith('.txt') || n.endsWith('.md') || n.endsWith('.json') || n.endsWith('.log') || n.endsWith('.csv') || n.endsWith('.xml') || n.endsWith('.py') || n.endsWith('.c') || n.endsWith('.cpp') || n.endsWith('.js') || n.endsWith('.html') || n.endsWith('.css')) return 'text';
+            return 'unknown';
         }
 
         let _orvixPdfObserver = null;
@@ -10017,12 +10210,7 @@
                 const vh = scrollEl.clientHeight || 1;
                 const cw = targetEl.offsetWidth || vw;
                 const ch = targetEl.offsetHeight || vh;
-                if (currentScale <= 1.01) {
-                    currentScale = 1;
-                    tx = 0;
-                    ty = 0;
-                    return;
-                }
+                if (currentScale < 1) currentScale = 1;
                 const scaledW = cw * currentScale;
                 const scaledH = ch * currentScale;
                 if (scaledW <= vw) {
@@ -10046,8 +10234,18 @@
                 }
             };
 
+            let singleTouchStartX = 0;
+            let singleTouchStartY = 0;
+            let singleTouchStartTime = 0;
+            let singleTouchMoved = false;
+
             const exitZoomMode = () => {
-                const restoreScroll = Math.max(0, -ty);
+                if (scrollEl.style.overflow !== 'hidden' && currentScale <= 1.01) {
+                    return;
+                }
+                const prevScale = Math.max(1, currentScale);
+                const centerContentY = (-ty + (scrollEl.clientHeight || 0) * 0.5) / prevScale;
+                const restoreScroll = Math.max(0, centerContentY - (scrollEl.clientHeight || 0) * 0.5);
                 currentScale = 1;
                 tx = 0;
                 ty = 0;
@@ -10088,26 +10286,10 @@
                     contentAnchorY = (mid.y - ty) / currentScale;
                 } else if (e.touches.length === 1) {
                     isPinching = false;
-                    const now = Date.now();
-                    if (now - lastTap < 280) {
-                        lastTap = 0;
-                        const rect = scrollEl.getBoundingClientRect();
-                        const tapX = e.touches[0].clientX - rect.left;
-                        const tapY = e.touches[0].clientY - rect.top;
-                        if (currentScale > 1.05) {
-                            exitZoomMode();
-                        } else {
-                            enterZoomMode();
-                            const anchorX = (tapX - tx) / currentScale;
-                            const anchorY = (tapY - ty) / currentScale;
-                            currentScale = 2.2;
-                            tx = tapX - anchorX * currentScale;
-                            ty = tapY - anchorY * currentScale;
-                            applyTransform(true);
-                        }
-                        return;
-                    }
-                    lastTap = now;
+                    singleTouchStartX = e.touches[0].clientX;
+                    singleTouchStartY = e.touches[0].clientY;
+                    singleTouchStartTime = Date.now();
+                    singleTouchMoved = false;
                     if (currentScale > 1.01) {
                         isPanning = true;
                         panStartX = e.touches[0].clientX;
@@ -10126,15 +10308,20 @@
                     tx = mid.x - contentAnchorX * nextScale;
                     ty = mid.y - contentAnchorY * nextScale;
                     applyTransform(false);
-                } else if (e.touches.length === 1 && isPanning && currentScale > 1.01) {
-                    e.preventDefault();
-                    const curX = e.touches[0].clientX;
-                    const curY = e.touches[0].clientY;
-                    tx += curX - panStartX;
-                    ty += curY - panStartY;
-                    panStartX = curX;
-                    panStartY = curY;
-                    applyTransform(false);
+                } else if (e.touches.length === 1) {
+                    if (Math.hypot(e.touches[0].clientX - singleTouchStartX, e.touches[0].clientY - singleTouchStartY) > 10) {
+                        singleTouchMoved = true;
+                    }
+                    if (isPanning && currentScale > 1.01) {
+                        e.preventDefault();
+                        const curX = e.touches[0].clientX;
+                        const curY = e.touches[0].clientY;
+                        tx += curX - panStartX;
+                        ty += curY - panStartY;
+                        panStartX = curX;
+                        panStartY = curY;
+                        applyTransform(false);
+                    }
                 }
             }, { passive: false });
 
@@ -10150,7 +10337,29 @@
                 }
                 if (e.touches.length === 0) {
                     isPanning = false;
-                    if (currentScale <= 1.02) {
+                    if (!singleTouchMoved && (Date.now() - singleTouchStartTime) < 250) {
+                        const now = Date.now();
+                        if (now - lastTap < 280) {
+                            lastTap = 0;
+                            const rect = scrollEl.getBoundingClientRect();
+                            const tapX = singleTouchStartX - rect.left;
+                            const tapY = singleTouchStartY - rect.top;
+                            if (currentScale > 1.05) {
+                                exitZoomMode();
+                            } else {
+                                enterZoomMode();
+                                const anchorX = (tapX - tx) / currentScale;
+                                const anchorY = (tapY - ty) / currentScale;
+                                currentScale = 2.2;
+                                tx = tapX - anchorX * currentScale;
+                                ty = tapY - anchorY * currentScale;
+                                applyTransform(true);
+                            }
+                            return;
+                        }
+                        lastTap = now;
+                    }
+                    if (scrollEl.style.overflow === 'hidden' && currentScale <= 1.02) {
                         exitZoomMode();
                     }
                 }
@@ -10178,7 +10387,7 @@
                 try {
                     const page = await pdf.getPage(pageNum);
                     const viewport = page.getViewport({ scale: fitScale });
-                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 2) * 1.5, 3.5);
 
                     const canvas = document.createElement('canvas');
                     canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
@@ -10245,7 +10454,7 @@
                                 if (pNum > 0) renderPageIntoWrap(w, pNum, fitScale);
                             }
                         });
-                    }, { root: container, rootMargin: '600px 0px' });
+                    }, { root: scrollEl, rootMargin: '800px 0px' });
                     wraps.slice(3).forEach(item => _orvixPdfObserver.observe(item.wrap));
                 } else {
                     for (let i = 3; i < wraps.length; i++) {
@@ -10278,9 +10487,38 @@
             bodyEl.innerHTML = `<div style="flex:1;overflow:auto;padding:12px;background:#0b1120;"><div class="orvix-docx-page">${html}</div></div>`;
         }
 
-        async function renderPptxBytesInApp(bodyEl, bytes, fileName, showDeleteBtn) {
-            if (!window.JSZip) throw new Error('مكتبة PowerPoint غير محملة');
-            const zip = await JSZip.loadAsync(bytes);
+        function renderUnsupportedFileInApp(bodyEl, fileName, url, type, sizeBytes) {
+            const szLabel = sizeBytes ? `${(sizeBytes / 1024).toFixed(1)} KB` : '';
+            bodyEl.innerHTML = `
+                <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:28px;text-align:center;background:#0b1120;color:#e2e8f0;">
+                    <div style="font-size:52px;margin-bottom:14px;">📦</div>
+                    <div style="font-size:16px;font-weight:800;color:#fff;margin-bottom:6px;word-break:break-word;">${escapeHtmlText(fileName)}</div>
+                    <div style="font-size:12.5px;color:#94a3b8;margin-bottom:20px;">
+                        ${szLabel ? szLabel + ' • ' : ''}Saved offline in Downloads/UniBot. No built-in preview for this file type.
+                    </div>
+                    <button id="orvix-open-ext-btn" type="button" style="background:linear-gradient(135deg,#3b82f6,#1d4ed8);color:#fff;font-weight:800;font-size:14px;border:none;padding:12px 24px;border-radius:12px;cursor:pointer;">
+                        Open with External App
+                    </button>
+                </div>
+            `;
+            const btn = document.getElementById('orvix-open-ext-btn');
+            if (btn) {
+                btn.onclick = () => window.shareOrvixFile({ link: url, name: fileName, type: type || 'file' });
+            }
+        }
+
+        async function renderPptxBytesInApp(bodyEl, bytes, fileName, showDeleteBtn, url) {
+            if (fileName.toLowerCase().endsWith('.ppt') || !window.JSZip) {
+                renderUnsupportedFileInApp(bodyEl, fileName, url || '', 'file', bytes?.length);
+                return;
+            }
+            let zip;
+            try {
+                zip = await JSZip.loadAsync(bytes);
+            } catch (e) {
+                renderUnsupportedFileInApp(bodyEl, fileName, url || '', 'file', bytes?.length);
+                return;
+            }
             const slideKeys = Object.keys(zip.files)
                 .filter(k => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
                 .sort((a, b) => {
@@ -10388,14 +10626,30 @@
 
             if (localRecord) {
                 const fileSrc = localRecord.webviewUrl;
+                const attachMediaBlobFallback = (mediaEl, mimeHint) => {
+                    if (!mediaEl) return;
+                    mediaEl.onerror = async () => {
+                        if (mediaEl.dataset.blobTried) return;
+                        mediaEl.dataset.blobTried = '1';
+                        try {
+                            const bytes = await window.OrvixOfflineManager.readLocalAsUint8Array(localRecord);
+                            const blobUrl = URL.createObjectURL(new Blob([bytes], mimeHint ? { type: mimeHint } : undefined));
+                            mediaEl.src = blobUrl;
+                        } catch (e) {
+                            renderUnsupportedFileInApp(bodyEl, fileName, url, type, localRecord.size);
+                        }
+                    };
+                };
 
                 if (kind === 'video') {
                     bodyEl.innerHTML = `
                         <div id="orvix-video-scroll" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; background:#0b1220; padding:0; overflow:auto;">
-                            <video id="orvix-video-player" src="${fileSrc}" controls autoplay playsinline style="width:100%; max-height:100vh; object-fit:contain;"></video>
+                            <video id="orvix-video-player" src="${fileSrc || ''}" controls autoplay playsinline style="width:100%; max-height:100vh; object-fit:contain;"></video>
                         </div>
                     `;
-                    attachViewerPinchZoom(document.getElementById('orvix-video-scroll'), document.getElementById('orvix-video-player'));
+                    const vidEl = document.getElementById('orvix-video-player');
+                    attachMediaBlobFallback(vidEl, 'video/mp4');
+                    if (!fileSrc && vidEl) vidEl.onerror();
                     return;
                 }
 
@@ -10404,7 +10658,7 @@
                         <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; padding:24px; background:#0b1220;">
                             <div style="font-size:42px; margin-bottom:16px;">🎵</div>
                             <div style="color:#f8fafc; font-weight:800; margin-bottom:16px; text-align:center;">${escapeHtmlText(fileName)}</div>
-                            <audio id="orvix-audio-player" src="${fileSrc}" controls autoplay style="width:100%; max-width:400px; margin-bottom:16px;"></audio>
+                            <audio id="orvix-audio-player" src="${fileSrc || ''}" controls autoplay style="width:100%; max-width:400px; margin-bottom:16px;"></audio>
                             <div style="display:flex; gap:8px;">
                                 <button class="orvix-viewer-btn" onclick="document.getElementById('orvix-audio-player').playbackRate=1.0">1.0x</button>
                                 <button class="orvix-viewer-btn" onclick="document.getElementById('orvix-audio-player').playbackRate=1.25">1.25x</button>
@@ -10413,20 +10667,26 @@
                             </div>
                         </div>
                     `;
+                    const audEl = document.getElementById('orvix-audio-player');
+                    attachMediaBlobFallback(audEl);
+                    if (!fileSrc && audEl) audEl.onerror();
                     return;
                 }
 
                 if (kind === 'image') {
                     bodyEl.innerHTML = `
                         <div id="orvix-img-scroll" style="flex:1;height:100%;overflow:auto;display:flex;align-items:center;justify-content:center;padding:0;background:#0b1220;">
-                            <img id="orvix-img-view" src="${fileSrc}" style="max-width:100%;max-height:100vh;object-fit:contain;">
+                            <img id="orvix-img-view" src="${fileSrc || ''}" style="max-width:100%;max-height:100vh;object-fit:contain;">
                         </div>
                     `;
-                    attachViewerPinchZoom(document.getElementById('orvix-img-scroll'), document.getElementById('orvix-img-view'));
+                    const imgEl = document.getElementById('orvix-img-view');
+                    attachMediaBlobFallback(imgEl);
+                    if (!fileSrc && imgEl) imgEl.onerror();
+                    attachViewerPinchZoom(document.getElementById('orvix-img-scroll'), imgEl);
                     return;
                 }
 
-                // Document types: PDF, Word, PowerPoint, Excel, Text
+                // Document types: PDF, Word, PowerPoint, Excel, Text, Unknown
                 try {
                     const bytes = await window.OrvixOfflineManager.readLocalAsUint8Array(localRecord);
                     const headStr = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 64)).trim().toLowerCase();
@@ -10437,24 +10697,29 @@
                         return;
                     }
 
-                    if (kind === 'pdf') {
+                    const isPdfBytes = bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+                    if (kind === 'pdf' || isPdfBytes) {
                         await renderPdfBytesInApp(bodyEl, bytes, fileName, true);
                     } else if (kind === 'word') {
                         await renderWordBytesInApp(bodyEl, bytes, fileName, true);
                     } else if (kind === 'ppt') {
-                        await renderPptxBytesInApp(bodyEl, bytes, fileName, true);
+                        await renderPptxBytesInApp(bodyEl, bytes, fileName, true, url);
                     } else if (kind === 'excel') {
                         await renderExcelBytesInApp(bodyEl, bytes, fileName, true);
-                    } else {
+                    } else if (kind === 'text') {
                         const txt = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
                         setViewerActions('<button class="orvix-viewer-btn danger" id="viewer-del-btn">🗑️</button>', () => {
                             document.getElementById('viewer-del-btn').onclick = async () => { await window.OrvixOfflineManager.deleteFile(fileName); window.orvixCloseViewer(); };
                         });
                         bodyEl.innerHTML = `<pre style="flex:1;overflow:auto;padding:16px;margin:0;color:#e2e8f0;font-size:13px;white-space:pre-wrap;background:#0b1120;">${escapeHtmlText(txt)}</pre>`;
+                    } else {
+                        renderUnsupportedFileInApp(bodyEl, fileName, url, type, bytes.length);
                     }
                     return;
                 } catch (err) {
                     console.error('In-app local render failed:', err);
+                    renderUnsupportedFileInApp(bodyEl, fileName, url, type, localRecord.size);
+                    return;
                 }
             }
 
@@ -10827,7 +11092,16 @@ window.enableNotifications = async function () {
             listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:12px;">Loading audit log...</div>';
             try {
                 const res = await adminAuditApi({ action: 'list' });
-                const entries = Array.isArray(res.entries) ? res.entries : [];
+                const rawEntries = Array.isArray(res.entries) ? res.entries : [];
+                const allowedSubs = getAdminSubjects();
+                const entries = Array.isArray(allowedSubs)
+                    ? rawEntries.filter(ent => {
+                        const rdSub = ent?.restoreData?.subject ? String(ent.restoreData.subject) : '';
+                        if (rdSub && allowedSubs.includes(rdSub)) return true;
+                        const tgt = String(ent?.target || '');
+                        return allowedSubs.some(s => tgt === s || tgt.startsWith(s + ' ›') || tgt.startsWith(s + '/'));
+                    })
+                    : rawEntries;
                 if (!entries.length) {
                     listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:14px;">No admin activity recorded yet.</div>';
                     return;
@@ -10884,11 +11158,120 @@ window.enableNotifications = async function () {
             }
         };
 
+        window._teacherScopesCache = window._teacherScopesCache || [];
+        window._teacherSelectedScopeKey = window._teacherSelectedScopeKey || '';
+
+        function isTeacherAccount() {
+            const u = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+            return Boolean(u && u.verified && u.accountType === 'teacher');
+        }
+
+        window.admLoadTeacherScopes = async function () {
+            const email = getCurrentAccountEmail();
+            if (!email) return [];
+            const curScopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+            const results = [];
+            try {
+                const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes.json?shallow=true`);
+                const keysObj = resp.ok ? await resp.json() : {};
+                const scopeKeys = keysObj && typeof keysObj === 'object' ? Object.keys(keysObj) : [curScopeKey];
+                await Promise.all(scopeKeys.map(async (sk) => {
+                    try {
+                        const r = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes/${encodeURIComponent(sk)}.json`);
+                        if (!r.ok) return;
+                        const raw = await r.json();
+                        let parsed = raw;
+                        while (parsed && typeof parsed.data === 'string') {
+                            try { parsed = JSON.parse(parsed.data); } catch (e) { break; }
+                        }
+                        if (parsed && typeof parsed.data === 'object' && parsed.data) parsed = parsed.data;
+                        if (!parsed || typeof parsed !== 'object') parsed = {};
+                        const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
+                        const subMap = { ...(parsed.subjectAdmins || {}), ...(cfgNode.subjectAdmins || {}) };
+                        const escEmail = email.replace(/\./g, ',');
+                        const subs = [...new Set([...(Array.isArray(subMap[email]) ? subMap[email] : []), ...(Array.isArray(subMap[escEmail]) ? subMap[escEmail] : [])])];
+                        if (subs.length > 0) {
+                            results.push({
+                                scopeKey: sk,
+                                displayName: typeof formatScopeDisplayName === 'function' ? formatScopeDisplayName(sk) : sk,
+                                subjects: subs,
+                                config: parsed,
+                                database: parsed.database || {}
+                            });
+                        }
+                    } catch (e) {}
+                }));
+            } catch (e) {}
+            window._teacherScopesCache = results;
+            if (results.length > 0 && !results.some(r => r.scopeKey === window._teacherSelectedScopeKey)) {
+                const matchCur = results.find(r => r.scopeKey === curScopeKey) || results[0];
+                window._teacherSelectedScopeKey = matchCur.scopeKey;
+                if (matchCur.scopeKey !== curScopeKey) {
+                    await window.teacherSelectScope(matchCur.scopeKey);
+                    return results;
+                }
+            }
+            renderAdminDataView();
+            return results;
+        };
+
+        window.teacherSelectScope = async function (scopeKey) {
+            if (!scopeKey) return;
+            window._teacherSelectedScopeKey = scopeKey;
+            const parts = scopeKey.split('__');
+            if (parts.length >= 3 && typeof parseScopeFromKey === 'function') {
+                const sc = parseScopeFromKey(scopeKey);
+                if (sc) {
+                    saveScope(sc);
+                    applyScopeRuntime(sc);
+                }
+            } else if (parts.length >= 3) {
+                const sc = { department: parts[0], year: parts[1], term: parts[2] };
+                saveScope(sc);
+                applyScopeRuntime(sc);
+            }
+            adminNavStack = [];
+            await fetchConfig();
+            window.populateNotifSubjects();
+            if (typeof gtRenderAdminConfig === 'function') gtRenderAdminConfig();
+            renderAdminDataView();
+            if (typeof window.loadAdminAuditLog === 'function' && currentAdminTab === 11) window.loadAdminAuditLog();
+        };
+
         function renderAdminDataView() {
             const allowedSubjects = getAdminSubjects();
             const isRestricted = Array.isArray(allowedSubjects);
+            const isTeacherLayout = isRestricted || isTeacherAccount();
             const allSubs = Object.keys(database || {});
             const visibleSubs = isRestricted ? allSubs.filter(s => allowedSubjects.includes(s)) : allSubs;
+
+            const tScopesWrap = document.getElementById('teacher-scopes-strip-wrap');
+            const tScopesStrip = document.getElementById('teacher-scopes-strip');
+            const docCol = document.getElementById('admin-doc-col');
+            const splitGrid = document.getElementById('admin-data-split-grid');
+            if (tScopesWrap) tScopesWrap.style.display = isTeacherLayout ? 'block' : 'none';
+            if (docCol) docCol.style.display = isTeacherLayout ? 'none' : '';
+            if (splitGrid) splitGrid.style.gridTemplateColumns = isTeacherLayout ? '1fr' : '';
+
+            if (isTeacherLayout && tScopesStrip) {
+                const curSk = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : '';
+                const scopesList = (window._teacherScopesCache && window._teacherScopesCache.length)
+                    ? window._teacherScopesCache
+                    : (curSk ? [{ scopeKey: curSk, displayName: typeof formatScopeDisplayName === 'function' ? formatScopeDisplayName(curSk) : curSk }] : []);
+                tScopesStrip.innerHTML = '';
+                if (!scopesList.length) {
+                    tScopesStrip.innerHTML = '<span style="font-size:12px;color:#94a3b8;padding:4px 8px;">No assigned scopes</span>';
+                } else {
+                    scopesList.forEach(sc => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'subject-pill-btn' + (curSk === sc.scopeKey ? ' active' : '');
+                        btn.textContent = sc.displayName;
+                        btn.onclick = () => window.teacherSelectScope(sc.scopeKey);
+                        tScopesStrip.appendChild(btn);
+                    });
+                }
+            }
 
             if (adminNavStack.length > 0 && !visibleSubs.includes(adminNavStack[0])) {
                 adminNavStack = [];
@@ -10897,8 +11280,15 @@ window.enableNotifications = async function () {
                 adminNavStack = [visibleSubs[0]];
             }
 
-            const curSub = adminNavStack[0] || '';
-            const curDoc = adminNavStack[1] || '';
+            let curSub = adminNavStack[0] || '';
+            let curDoc = adminNavStack[1] || '';
+            if (isTeacherLayout && curSub && !curDoc) {
+                const subDoctors = (database[curSub] && Array.isArray(database[curSub].doctors)) ? database[curSub].doctors : [];
+                if (subDoctors.length > 0) {
+                    curDoc = subDoctors[0];
+                    adminNavStack = [curSub, curDoc];
+                }
+            }
             const folderStack = adminNavStack.slice(2);
 
             // 1. Top Subject Strip
@@ -10971,24 +11361,40 @@ window.enableNotifications = async function () {
 
             if (secListEl) {
                 secListEl.innerHTML = '';
-                if (!curDoc) {
-                    secListEl.innerHTML = '<div class="home-col-empty">Select a doctor</div>';
-                } else if (folders.length === 0) {
-                    secListEl.innerHTML = '<div class="home-col-empty">No folders here</div>';
+                const shouldCollapseForFiles = isTeacherLayout && folderStack.length > 0 && folders.length === 0;
+                if (shouldCollapseForFiles) {
+                    secListEl.style.display = 'none';
                 } else {
-                    folders.forEach(folder => {
-                        const row = document.createElement('div');
-                        row.className = 'home-split-item';
-                        row.style.justifyContent = 'space-between';
-                        const lbl = document.createElement('span');
-                        lbl.className = 'home-split-item-label';
-                        lbl.dir = adminTextDir(folder.name);
-                        lbl.textContent = `📂 ${folder.name}`;
-                        row.onclick = () => window.adminSelectFolder(folder.name);
-                        attachLongPress(row, () => window.deleteAdminFolder(folder.name));
-                        row.appendChild(lbl);
-                        secListEl.appendChild(row);
-                    });
+                    secListEl.style.display = isTeacherLayout ? 'grid' : '';
+                    if (isTeacherLayout) {
+                        secListEl.style.gridTemplateColumns = '1fr 1fr';
+                        secListEl.style.gap = '6px';
+                        secListEl.style.maxHeight = '196px';
+                        secListEl.style.overflowY = 'auto';
+                    } else {
+                        secListEl.style.gridTemplateColumns = '';
+                        secListEl.style.gap = '';
+                        secListEl.style.maxHeight = '190px';
+                    }
+                    if (!curDoc) {
+                        secListEl.innerHTML = '<div class="home-col-empty" style="grid-column:1/-1;">Select a doctor</div>';
+                    } else if (folders.length === 0) {
+                        secListEl.innerHTML = '<div class="home-col-empty" style="grid-column:1/-1;">No folders here</div>';
+                    } else {
+                        folders.forEach(folder => {
+                            const row = document.createElement('div');
+                            row.className = 'home-split-item';
+                            row.style.justifyContent = 'space-between';
+                            const lbl = document.createElement('span');
+                            lbl.className = 'home-split-item-label';
+                            lbl.dir = adminTextDir(folder.name);
+                            lbl.textContent = `📂 ${folder.name}`;
+                            row.onclick = () => window.adminSelectFolder(folder.name);
+                            attachLongPress(row, () => window.deleteAdminFolder(folder.name));
+                            row.appendChild(lbl);
+                            secListEl.appendChild(row);
+                        });
+                    }
                 }
             }
 
@@ -11508,7 +11914,7 @@ window.enableNotifications = async function () {
             const canManageGrades = hasAdminAccess();
 
             document.getElementById('owner-typography-section').style.display = isOwner ? 'block' : 'none';
-            ['nav-0', 'nav-2', 'nav-6', 'nav-7', 'nav-9', 'nav-11'].forEach(id => {
+            ['nav-0', 'nav-2', 'nav-6', 'nav-7', 'nav-9'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = canManageScope ? 'flex' : 'none';
             });
@@ -11519,6 +11925,12 @@ window.enableNotifications = async function () {
             document.getElementById('nav-8').style.display = isOwner ? 'flex' : 'none';
             const nav10 = document.getElementById('nav-10');
             if (nav10) nav10.style.display = isOwner ? 'flex' : 'none';
+            const nav11 = document.getElementById('nav-11');
+            if (nav11) nav11.style.display = canManageGrades ? 'flex' : 'none';
+
+            if (!canManageScope && typeof window.admLoadTeacherScopes === 'function') {
+                window.admLoadTeacherScopes();
+            }
 
             gtRenderAdminConfig();
 
@@ -11786,7 +12198,21 @@ window.enableNotifications = async function () {
             entries.forEach(item => {
                 const row = document.createElement('div');
                 row.className = 'data-item';
+                row.style.cursor = 'pointer';
                 row.innerHTML = `<span class="data-name" style="flex-direction:column;align-items:flex-start;"><span>${escapeHtmlText(item.em)}</span><span style="font-size:11px;color:${item.color};">${escapeHtmlText(item.label)}</span></span>`;
+                row.onclick = () => {
+                    const emailInp = document.getElementById('adm-email-input');
+                    const lvlSel = document.getElementById('adm-level-select');
+                    if (emailInp) emailInp.value = item.em;
+                    if (lvlSel) {
+                        lvlSel.value = item.level === 'scope' ? 'scope' : 'subject';
+                        window.admOnLevelChange();
+                    }
+                    const assigned = st.subjectAdmins[item.em] || [];
+                    document.querySelectorAll('.adm-sub-chk').forEach(chk => {
+                        chk.checked = assigned.includes(chk.value);
+                    });
+                };
                 attachLongPress(row, () => {
                     const scopeLabel = formatScopeDisplayName(scopeKey);
                     showConfirmModal('Revoke Admin', `Remove ${item.em} from ${scopeLabel}?`, (ok) => {
@@ -11928,6 +12354,7 @@ window.enableNotifications = async function () {
             if (!email) return false;
             if (isOwnerUser()) return true;
             if (isScopeAdminUser()) return true;
+            if (isTeacherAccount()) return true;
             return getAdminSubjects().length > 0;
         }
 
@@ -11937,9 +12364,13 @@ window.enableNotifications = async function () {
         }
 
         window.updateAdminMenuVisibility = function() {
+            const isTeacher = isTeacherAccount();
+            document.querySelectorAll('#menu-dropdown .student-only-menu').forEach(el => {
+                el.style.display = isTeacher ? 'none' : 'flex';
+            });
             const item = document.getElementById('menu-admin-panel-item');
             if (item) {
-                item.style.display = hasAdminAccess() ? 'flex' : 'none';
+                item.style.display = (hasAdminAccess() || isTeacher) ? 'flex' : 'none';
             }
         };
 
@@ -12089,7 +12520,9 @@ window.enableNotifications = async function () {
                         if (typeof setupFCMToken === 'function') {
                             setupFCMToken(auth ? auth.currentUser : null);
                         }
-                        if (typeof window.updateOfflineBadgeCount === 'function') {
+                        if (typeof window.OrvixOfflineManager?.verifyRegistryOnStartup === 'function') {
+                            window.OrvixOfflineManager.verifyRegistryOnStartup();
+                        } else if (typeof window.updateOfflineBadgeCount === 'function') {
                             window.updateOfflineBadgeCount();
                         }
                     }, 100);

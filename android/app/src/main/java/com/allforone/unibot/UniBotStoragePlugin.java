@@ -180,7 +180,6 @@ public class UniBotStoragePlugin extends Plugin {
                 }
                 outUri = Uri.fromFile(dst).toString();
             }
-            src.delete();
             enforceCapInternal();
 
             JSObject ret = new JSObject();

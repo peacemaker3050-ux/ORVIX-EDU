@@ -595,9 +595,18 @@ async function handleAdminAudit(request, env) {
   const body = await request.json().catch(() => ({}));
   const scopeKey = normalizeScopeKey(body.scopeKey, env);
   const perm = await getCallerPermission(request, body, scopeKey, env);
-  if (!perm.allowed || perm.tier === "subject") {
-    return jsonResponse(request, { error: "Owner or scope admin permission required" }, 403);
+  if (!perm.allowed) {
+    return jsonResponse(request, { error: "Admin permission required" }, 403);
   }
+  const isSubjectOnly = perm.tier === "subject";
+  const allowedSubs = isSubjectOnly ? (perm.subjects || []) : null;
+  const entryMatchesSubjects = (ent) => {
+    if (!allowedSubs) return true;
+    const rdSub = ent?.restoreData?.subject ? String(ent.restoreData.subject) : "";
+    if (rdSub && allowedSubs.includes(rdSub)) return true;
+    const tgt = String(ent?.target || "");
+    return allowedSubs.some(s => tgt === s || tgt.startsWith(s + " ›") || tgt.startsWith(s + "/"));
+  };
   const dbToken = await getRtdbAccessToken(env);
   const base = scopedDbBase(scopeKey, env);
   const qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
@@ -610,6 +619,7 @@ async function handleAdminAudit(request, env) {
     const raw = resp.ok ? ((await resp.json()) || {}) : {};
     const entries = Object.entries(raw)
       .map(([id, v]) => ({ id, ...(v || {}) }))
+      .filter(entryMatchesSubjects)
       .sort((a, b) => (b.ts || 0) - (a.ts || 0))
       .slice(0, 100);
     return jsonResponse(request, { ok: true, entries });
@@ -626,6 +636,9 @@ async function handleAdminAudit(request, env) {
       restoreData: body.restoreData || null,
       restored: false,
     };
+    if (isSubjectOnly && !entryMatchesSubjects(entry)) {
+      return jsonResponse(request, { error: "Forbidden: subject admin audit scope mismatch" }, 403);
+    }
     const resp = await fetch(`${base}/adminAudit.json${qAuth}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -642,6 +655,9 @@ async function handleAdminAudit(request, env) {
     const entry = eResp.ok ? await eResp.json() : null;
     if (!entry || !entry.restoreData) {
       return jsonResponse(request, { error: "No restorable snapshot found" }, 404);
+    }
+    if (isSubjectOnly && !entryMatchesSubjects(entry)) {
+      return jsonResponse(request, { error: "Forbidden: cannot restore outside your assigned subject(s)" }, 403);
     }
     const existing = await getDatabase(scopeKey, env);
     const db = existing.database && typeof existing.database === "object" ? { ...existing.database } : {};
@@ -1311,9 +1327,9 @@ async function handleDebugTokens(request, env) {
 }
 
 async function handleTranscribe(request, env) {
-  const groqKey = String(env.GROQ_API_KEY || "").trim();
-  if (!groqKey) {
-    return jsonResponse(request, { error: { message: "GROQ_API_KEY غير مضبوط على السيرفر" } }, 500);
+  const geminiKey = String(env.GEMINI_API_KEY || "").trim();
+  if (!geminiKey) {
+    return jsonResponse(request, { error: { message: "GEMINI_API_KEY غير مضبوط على السيرفر" } }, 500);
   }
   const form = await request.formData();
   const audioFile = form.get("file");
@@ -1321,31 +1337,57 @@ async function handleTranscribe(request, env) {
     return jsonResponse(request, { error: { message: "لا يوجد ملف صوتي" } }, 400);
   }
 
-  const groqForm = new FormData();
-  groqForm.append("file", audioFile, audioFile.name || "audio.webm");
-  groqForm.append("model", GROQ_TRANSCRIBE_MODEL);
-  groqForm.append("response_format", "json");
-  groqForm.append(
-    "prompt",
-    "تسجيل محاضرة جامعية، الكلام ممكن يكون عربي أو إنجليزي أو عربي مع مصطلحات إنجليزية زي: السلام عليكم ورحمة الله وبركاته، المحاضرة النهاردة هنتكلم عن، هندسة ميكانيكية، Torque, Stress, Velocity."
-  );
-
-  const resp = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${groqKey}`,
-      "User-Agent": "ORVIX-EDU-Worker/1.0",
-      Accept: "application/json",
-    },
-    body: groqForm,
-  });
-  const rawText = await resp.text();
-  let data = {};
-  try { data = JSON.parse(rawText); } catch {}
-  if (!resp.ok) {
-    return jsonResponse(request, { error: { message: data?.error?.message || `Groq HTTP ${resp.status}: ${rawText.slice(0, 150)}` } }, 500);
+  const arrayBuf = await audioFile.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuf);
+  let bin = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
-  return jsonResponse(request, { text: data.text || "" });
+  const base64Audio = btoa(bin);
+  const mimeType = (audioFile.type || "audio/webm").split(";")[0].trim() || "audio/webm";
+
+  const promptText = [
+    "Transcribe this university lecture or student voice note accurately.",
+    "- The speaker may use Egyptian Arabic (العامية المصرية), Modern Standard Arabic, English, or Egyptian Arabic mixed with English engineering/academic terms.",
+    "- Handle low-volume, distant, or noisy recordings carefully.",
+    "- Sanity-check your own output before returning: if any word or phrase looks like implausible gibberish, correct it from context; if a segment is genuinely unintelligible, briefly note '[unclear audio]' or state briefly that the audio was unclear instead of inventing nonsense.",
+    "- Return only the transcription text with no extra preamble."
+  ].join("\n");
+
+  const modelsToTry = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-flash-latest"];
+  let resp = null;
+  let rawText = "";
+  let data = {};
+  for (const modelName of modelsToTry) {
+    resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: promptText },
+                { inline_data: { mime_type: mimeType, data: base64Audio } },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.1 },
+        }),
+      }
+    );
+    rawText = await resp.text();
+    data = {};
+    try { data = JSON.parse(rawText); } catch {}
+    if (resp.ok || (resp.status !== 429 && resp.status !== 503)) break;
+  }
+  if (!resp.ok) {
+    return jsonResponse(request, { error: { message: data?.error?.message || `Gemini HTTP ${resp.status}: ${rawText.slice(0, 150)}` } }, 500);
+  }
+  const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+  return jsonResponse(request, { text });
 }
 
 async function handleSummarize(request, env) {
