@@ -81,17 +81,74 @@ async function getDatabase(scopeKey, env) {
   }
 }
 
+const WA_CANONICAL_SCOPES = [
+  "اعدادي__prep__term1",
+  "اعدادي__prep__term2",
+  "ميكانيكا__first__term1",
+  "ميكانيكا__first__term2",
+  "ميكانيكا__second__term1",
+  "ميكانيكا__second__term2",
+  "ميكانيكا__third_production__term1",
+  "ميكانيكا__third_production__term2",
+  "ميكانيكا__third_power__term1",
+  "ميكانيكا__third_power__term2",
+  "ميكانيكا__third_mechatronics__term1",
+  "ميكانيكا__third_mechatronics__term2",
+  "ميكانيكا__fourth_production__term1",
+  "ميكانيكا__fourth_production__term2",
+  "ميكانيكا__fourth_power__term1",
+  "ميكانيكا__fourth_power__term2",
+  "ميكانيكا__fourth_mechatronics__term1",
+  "ميكانيكا__fourth_mechatronics__term2",
+  "كهرباء__first__term1",
+  "كهرباء__first__term2",
+  "كهرباء__second__term1",
+  "كهرباء__second__term2",
+  "كهرباء__third__term1",
+  "كهرباء__third__term2",
+  "كهرباء__fourth__term1",
+  "كهرباء__fourth__term2",
+  "اتصالات__first__term1",
+  "اتصالات__first__term2",
+  "اتصالات__second__term1",
+  "اتصالات__second__term2",
+  "اتصالات__third__term1",
+  "اتصالات__third__term2",
+  "اتصالات__fourth__term1",
+  "اتصالات__fourth__term2",
+  "مدني__first__term1",
+  "مدني__first__term2",
+  "مدني__second__term1",
+  "مدني__second__term2",
+  "مدني__third__term1",
+  "مدني__third__term2",
+  "مدني__fourth__term1",
+  "مدني__fourth__term2",
+  "عمارة__first__term1",
+  "عمارة__first__term2",
+  "عمارة__second__term1",
+  "عمارة__second__term2",
+  "عمارة__third__term1",
+  "عمارة__third__term2",
+  "عمارة__fourth__term1",
+  "عمارة__fourth__term2",
+];
+
 async function getAllScopeKeys(env) {
+  const merged = [...WA_CANONICAL_SCOPES];
   try {
     const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
     const resp = await fetch(`${base}/scopes.json?shallow=true`);
-    if (!resp.ok) return [normalizeScopeKey(null, env)];
-    const data = await resp.json();
-    if (data && typeof data === "object" && Object.keys(data).length > 0) {
-      return Object.keys(data);
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && typeof data === "object") {
+        for (const k of Object.keys(data)) {
+          if (!merged.includes(k)) merged.push(k);
+        }
+      }
     }
   } catch {}
-  return [normalizeScopeKey(null, env)];
+  return merged;
 }
 
 // ==========================================
@@ -2594,6 +2651,14 @@ async function ensureWaTables(db) {
   ).run();
   await db.prepare("ALTER TABLE wa_bot_files ADD COLUMN deleted_at INTEGER").run().catch(() => {});
   await db.prepare(
+    `CREATE TABLE IF NOT EXISTS wa_user_state (
+      wa_id TEXT PRIMARY KEY,
+      current_scope_key TEXT,
+      default_scope_key TEXT,
+      updated_at INTEGER NOT NULL
+    )`
+  ).run();
+  await db.prepare(
     `CREATE TABLE IF NOT EXISTS wa_audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       wa_id TEXT NOT NULL,
@@ -2843,25 +2908,39 @@ function waSectionMeta(sectionKind) {
   return { folderName: "Lectures", prefix: "Lecture", arName: "المحاضرات" };
 }
 
+function waGetDeptOfScope(scopeKey) {
+  const first = String(scopeKey || "").split("__")[0].trim().toLowerCase();
+  const map = {
+    prep: "إعدادي",
+    "اعدادي": "إعدادي",
+    "إعدادي": "إعدادي",
+    mechanical: "ميكانيكا",
+    "ميكانيكا": "ميكانيكا",
+    electrical: "كهرباء",
+    "كهرباء": "كهرباء",
+    communications: "اتصالات",
+    "اتصالات": "اتصالات",
+    civil: "مدني",
+    "مدني": "مدني",
+    arch: "عمارة",
+    architecture: "عمارة",
+    "عمارة": "عمارة",
+  };
+  return map[first] || first || "عام";
+}
+
 function waScopeArabicName(scopeKey) {
   const raw = String(scopeKey || "").trim();
   if (!raw) return "القسم العام";
   const parts = raw.split("__").map((p) => p.trim()).filter(Boolean);
   if (parts.length < 2) return raw.replace(/_/g, " ");
-  const deptMap = {
-    prep: "إعدادي",
-    general: "عام",
-    mechanical: "ميكانيكا",
-    electrical: "كهرباء",
-    civil: "مدني",
-    arch: "عمارة",
-    architecture: "عمارة",
-    computer: "حاسبات",
-  };
+  const dept = waGetDeptOfScope(raw);
+  const yRaw = parts[1].toLowerCase();
   const yearMap = {
     prep: "إعدادي",
     "0": "إعدادي",
     "إعدادي": "إعدادي",
+    "اعدادي": "إعدادي",
     first: "أولى",
     "1": "أولى",
     "1st": "أولى",
@@ -2874,24 +2953,31 @@ function waScopeArabicName(scopeKey) {
     "3": "تالتة",
     "3rd": "تالتة",
     "تالتة": "تالتة",
+    third_production: "تالتة إنتاج",
+    third_power: "تالتة باور",
+    third_mechatronics: "تالتة ميكاترونيكس",
     fourth: "رابعة",
     "4": "رابعة",
     "4th": "رابعة",
     "رابعة": "رابعة",
+    fourth_production: "رابعة إنتاج",
+    fourth_power: "رابعة باور",
+    fourth_mechatronics: "رابعة ميكاترونيكس",
   };
   const termMap = {
-    term1: "ترم أول",
-    "1": "ترم أول",
-    first: "ترم أول",
-    term2: "ترم تاني",
-    "2": "ترم تاني",
-    second: "ترم تاني",
-    summer: "ترم صيفي",
+    term1: "ت١",
+    "1": "ت١",
+    first: "ت١",
+    term2: "ت٢",
+    "2": "ت٢",
+    second: "ت٢",
+    summer: "صيفي",
   };
-  const dept = deptMap[parts[0].toLowerCase()] || parts[0];
-  const year = yearMap[parts[1].toLowerCase()] || parts[1];
+  const year = yearMap[yRaw] || parts[1];
   const term = parts[2] ? (termMap[parts[2].toLowerCase()] || parts[2]) : "";
-  return term ? `${dept} - ${year} ${term}` : `${dept} - ${year}`;
+  if (yRaw === "prep" || dept === "إعدادي") return term ? `إعدادي - ${term}` : "إعدادي";
+  if (yRaw.includes("_")) return term ? `${year} - ${term}` : year;
+  return term ? `${year} ${dept} - ${term}` : `${year} ${dept}`;
 }
 
 function waFolderArabicName(folderName) {
@@ -3447,6 +3533,75 @@ function waComputeAllowedForScope(bindings, scopeKey, tree) {
   };
 }
 
+async function waGetUserState(db, waId) {
+  const row = await db
+    .prepare("SELECT current_scope_key, default_scope_key FROM wa_user_state WHERE wa_id=?")
+    .bind(waId)
+    .first()
+    .catch(() => null);
+  return {
+    current_scope_key: row?.current_scope_key || null,
+    default_scope_key: row?.default_scope_key || null,
+  };
+}
+
+async function waSetCurrentScope(db, waId, scopeKey) {
+  await db
+    .prepare(
+      `INSERT INTO wa_user_state(wa_id, current_scope_key, default_scope_key, updated_at)
+       VALUES(?, ?, NULL, ?)
+       ON CONFLICT(wa_id) DO UPDATE SET current_scope_key=excluded.current_scope_key, updated_at=excluded.updated_at`
+    )
+    .bind(waId, scopeKey || null, Date.now())
+    .run()
+    .catch(() => {});
+}
+
+async function waSetDefaultScope(db, waId, scopeKey) {
+  await db
+    .prepare(
+      `INSERT INTO wa_user_state(wa_id, current_scope_key, default_scope_key, updated_at)
+       VALUES(?, ?, ?, ?)
+       ON CONFLICT(wa_id) DO UPDATE SET current_scope_key=excluded.current_scope_key, default_scope_key=excluded.default_scope_key, updated_at=excluded.updated_at`
+    )
+    .bind(waId, scopeKey, scopeKey, Date.now())
+    .run()
+    .catch(() => {});
+}
+
+function waIsGreetingText(text) {
+  const t = String(text || "").trim().replace(/[!.،؟?]+/g, "").replace(/\s+/g, " ");
+  if (!t || t.length > 40) return false;
+  return /^(أهلا+|اهلا+|أهلين|اهلين|مرحبا+|مرحب+|السلامو? عليكم.*|سلام عليكم.*|صباح الخير.*|صباح الفل.*|مساء الخير.*|مساء الفل.*|ازيك.*|عامل ايه.*|هاي+|هلو+|hi+|hey+|hello+)$/i.test(t);
+}
+
+async function waHandleGreeting({ waId, bindings, allScopes, userState, env, db, trace }) {
+  const docBinding = bindings.find((b) => b.doctor_name);
+  const prefixGreet = docBinding
+    ? `أهلاً دكتور ${String(docBinding.doctor_name).replace(/^د\//, "").trim()}، انت أدمن على:\n`
+    : "أهلاً بيك، انت أدمن على:\n";
+  const greet = `${prefixGreet}${waFormatRolesList(bindings)}`;
+  if (trace) trace.push({ waId, status: "help_greet", greet });
+  await waSendReply(waId, greet, env);
+
+  const isGeneral = bindings.some((b) => b.role === "general_admin");
+  const allowedScopes = isGeneral
+    ? allScopes
+    : Array.from(new Set(bindings.map((b) => b.scope_key).filter(Boolean)));
+
+  const defSk = userState?.default_scope_key;
+  if (defSk && allowedScopes.includes(defSk)) {
+    await waSetCurrentScope(db, waId, defSk);
+    const defNote = `دخلتك على السكوب الأساسي بتاعك: ${waScopeArabicName(defSk)} (تقدر تقولي "غير السكوب" في أي وقت).`;
+    if (trace) trace.push({ waId, status: "entered_default_scope", scopeKey: defSk, note: defNote });
+    await waSendReply(waId, defNote, env);
+    await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: { scopeKey: defSk }, env, db, trace });
+    return;
+  }
+
+  await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: {}, env, db, trace });
+}
+
 async function waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state = {}, env, db, trace }) {
   const isGeneral = bindings.some((b) => b.role === "general_admin");
   const allowedScopes = isGeneral
@@ -3458,25 +3613,65 @@ async function waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state = {}
     return;
   }
 
-  let { scopeKey, subjectName, doctorName, folderName } = state;
+  let { dept, scopeKey, subjectName, doctorName, folderName } = state;
 
-  // 1. Scope level (skip if single option)
+  // 1. Two-Level Scope Picker: Level 1 = Department/Program -> Level 2 = Year x Term (x Division)
   if (!scopeKey) {
     if (allowedScopes.length === 1) {
       scopeKey = allowedScopes[0];
+      await waSetCurrentScope(db, waId, scopeKey);
     } else {
-      const choices = {};
-      const options = allowedScopes.slice(0, 10).map((sk, idx) => {
-        const id = `sc:${idx}`;
-        choices[id] = sk;
-        return { id, title: waScopeArabicName(sk) };
-      });
-      await db
-        .prepare(`INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at) VALUES(?, 'drill_down', ?, ?) ON CONFLICT(wa_id) DO UPDATE SET action='drill_down', payload_json=excluded.payload_json, created_at=excluded.created_at`)
-        .bind(waId, JSON.stringify({ step: "scope", state: {}, choices }), Date.now())
-        .run();
-      await waSendInteractive({ to: waId, bodyText: "اختار القسم / الفرقة:", options, env, trace, buttonLabel: "اختار القسم" });
-      return;
+      const deptOrder = ["إعدادي", "ميكانيكا", "كهرباء", "اتصالات", "مدني", "عمارة"];
+      const deptSet = new Set(allowedScopes.map(waGetDeptOfScope));
+      const allowedDepts = [
+        ...deptOrder.filter((d) => deptSet.has(d)),
+        ...Array.from(deptSet).filter((d) => !deptOrder.includes(d)),
+      ];
+
+      if (!dept) {
+        if (allowedDepts.length === 1) {
+          dept = allowedDepts[0];
+        } else {
+          const choices = {};
+          const options = allowedDepts.slice(0, 10).map((d, idx) => {
+            const id = `dp:${idx}`;
+            choices[id] = d;
+            return { id, title: d };
+          });
+          await db
+            .prepare(`INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at) VALUES(?, 'drill_down', ?, ?) ON CONFLICT(wa_id) DO UPDATE SET action='drill_down', payload_json=excluded.payload_json, created_at=excluded.created_at`)
+            .bind(waId, JSON.stringify({ step: "dept", state: { hasPendingFile: Boolean(state.hasPendingFile) }, choices }), Date.now())
+            .run();
+          await waSendInteractive({ to: waId, bodyText: "اختار القسم / البرنامج:", options, env, trace, buttonLabel: "اختار القسم" });
+          return;
+        }
+      }
+
+      const scopesInDept = allowedScopes.filter((sk) => waGetDeptOfScope(sk) === dept);
+      if (scopesInDept.length === 1) {
+        scopeKey = scopesInDept[0];
+        await waSetCurrentScope(db, waId, scopeKey);
+      } else {
+        const choices = {};
+        const allOpts = scopesInDept.map((sk, idx) => {
+          const id = `sc:${idx}`;
+          choices[id] = sk;
+          return { id, title: waScopeArabicName(sk) };
+        });
+        await db
+          .prepare(`INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at) VALUES(?, 'drill_down', ?, ?) ON CONFLICT(wa_id) DO UPDATE SET action='drill_down', payload_json=excluded.payload_json, created_at=excluded.created_at`)
+          .bind(waId, JSON.stringify({ step: "scope", state: { dept, hasPendingFile: Boolean(state.hasPendingFile) }, choices }), Date.now())
+          .run();
+        const totalPages = Math.ceil(allOpts.length / 10);
+        for (let p = 0; p < totalPages; p++) {
+          const chunk = allOpts.slice(p * 10, (p + 1) * 10);
+          const bodyText = totalPages > 1
+            ? `اختار الفرقة والترم في ${dept} (${p + 1}/${totalPages}):`
+            : `اختار الفرقة والترم في ${dept}:`;
+          await waSendInteractive({ to: waId, bodyText, options: chunk, env, trace, buttonLabel: totalPages > 1 ? `قائمة ${p + 1}` : "اختار الفرقة" });
+        }
+        return;
+      }
     }
   }
 
@@ -3647,6 +3842,7 @@ Return ONLY valid JSON:
   }
 
   const rtdb = targetScope === scopeKey ? initialRtdb : await getDatabase(targetScope, env);
+  await waSetCurrentScope(db, waId, targetScope);
   const tree = waBuildScopeTree(rtdb);
   const { subjects: allowedSubs, allDoctorsForSubject } = waComputeAllowedForScope(bindings, targetScope, tree);
   const allScopeSubs = Object.keys(tree);
@@ -3913,9 +4109,14 @@ async function processWhatsAppPayload(body, env, trace = null) {
           }
 
           const allScopes = await getAllScopeKeys(env);
-          let activeScope = isGeneral
-            ? (env.DEFAULT_SCOPE_KEY || allScopes[0])
-            : (bindings.find((b) => b.scope_key)?.scope_key || env.DEFAULT_SCOPE_KEY || allScopes[0]);
+          const allowedScopes = isGeneral
+            ? allScopes
+            : Array.from(new Set(bindings.map((b) => b.scope_key).filter(Boolean)));
+          const userState = await waGetUserState(db, waId);
+          const stickyScope = (userState.current_scope_key && allowedScopes.includes(userState.current_scope_key))
+            ? userState.current_scope_key
+            : ((userState.default_scope_key && allowedScopes.includes(userState.default_scope_key)) ? userState.default_scope_key : null);
+          let activeScope = stickyScope || (isGeneral ? (env.DEFAULT_SCOPE_KEY || allScopes[0]) : (allowedScopes[0] || env.DEFAULT_SCOPE_KEY || allScopes[0]));
 
           // 3. Handle Media Messages (document, image, audio, video)
           if (["document", "image", "audio", "video"].includes(mType)) {
@@ -3990,8 +4191,8 @@ async function processWhatsAppPayload(body, env, trace = null) {
                 if (settledState) {
                   await waSendReply(waId, "تم استلام الملف. ابعتلي الوصف (مثلاً: دي المحاضرة رقم 6).", env);
                 } else {
-                  if (trace) trace.push({ waId, status: "pending_file_saved", originalName });
-                  await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: { hasPendingFile: true }, env, db, trace });
+                  if (trace) trace.push({ waId, status: "pending_file_saved", originalName, stickyScope: stickyScope || null });
+                  await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: { hasPendingFile: true, ...(stickyScope ? { scopeKey: stickyScope } : {}) }, env, db, trace });
                 }
               }
               continue;
@@ -4030,7 +4231,12 @@ async function processWhatsAppPayload(body, env, trace = null) {
               if (interactiveId && p.choices && p.choices[interactiveId] !== undefined) {
                 const chosenVal = p.choices[interactiveId];
                 const nextState = { ...(p.state || {}) };
-                if (p.step === "scope") nextState.scopeKey = chosenVal;
+                if (p.step === "dept") nextState.dept = chosenVal;
+                else if (p.step === "scope") {
+                  nextState.scopeKey = chosenVal;
+                  await waSetCurrentScope(db, waId, chosenVal);
+                  if (trace) trace.push({ waId, status: "current_scope_set", scopeKey: chosenVal });
+                }
                 else if (p.step === "subject") nextState.subjectName = chosenVal;
                 else if (p.step === "doctor") nextState.doctorName = chosenVal;
                 else if (p.step === "section") nextState.folderName = chosenVal;
@@ -4071,8 +4277,8 @@ async function processWhatsAppPayload(body, env, trace = null) {
             }
           }
 
-          // If captionless pendingFile exists and user typed a description directly (fast path or partial), resolve it now
-          if (pendingFile && !pendingAct) {
+          // If captionless pendingFile exists and user typed a description directly (not a greeting/scope command), resolve it now
+          if (pendingFile && !pendingAct && !waIsGreetingText(effectiveText) && !/سكوب|تغيير|تبديل|الأساسي|الاساسي|الافتراضي|افتراضي/i.test(effectiveText)) {
             await waPrepareUploadConfirmation({
               waId,
               bindings,
@@ -4103,6 +4309,7 @@ async function processWhatsAppPayload(body, env, trace = null) {
             }
             if (pendingAct.action === "upload_confirm" && isConfirm) {
               await db.prepare("DELETE FROM wa_pending_actions WHERE wa_id=?").bind(waId).run();
+              await waSetCurrentScope(db, waId, p.scopeKey);
               const { bytes, mimeType: realMime } = await waFetchMediaBytes(p.mediaId, env);
               const stored = await waStoreFileToDriveAndRtdb(
                 {
@@ -4204,15 +4411,8 @@ async function processWhatsAppPayload(body, env, trace = null) {
           }
 
           // 4C. Greeting fast-path + Free-form Gemini Intent Router
-          if (/^(أهلا|اهلا|أهلاً|اهلاً|السلام عليكم|سلام عليكم|مرحبا|هاي|hi|hello)[!.\s]*$/i.test(effectiveText)) {
-            const docBinding = bindings.find((b) => b.doctor_name);
-            const prefixGreet = docBinding
-              ? `أهلاً دكتور ${String(docBinding.doctor_name).replace(/^د\//, "").trim()}، انت أدمن على:\n`
-              : "أهلاً بيك، انت أدمن على:\n";
-            const greet = `${prefixGreet}${waFormatRolesList(bindings)}`;
-            if (trace) trace.push({ waId, status: "help_greet", greet });
-            await waSendReply(waId, greet, env);
-            await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: {}, env, db, trace });
+          if (waIsGreetingText(effectiveText)) {
+            await waHandleGreeting({ waId, bindings, allScopes, userState, env, db, trace });
             continue;
           }
 
@@ -4239,8 +4439,11 @@ Active scope tree { subject: { doctor: [sections] } }: ${JSON.stringify(curTree)
 Recent bot-uploaded files in activeScope: ${JSON.stringify(botFiles)}.
 Message: "${effectiveText}"
 
-Allowed actions: "upload", "move", "rename", "renumber", "delete", "broadcast", "query_users", "query_files", "query_scope", "admin_add", "admin_remove", "create_subject", "help", "unknown".
+Allowed actions: "greeting", "change_scope", "set_default_scope", "upload", "move", "rename", "renumber", "delete", "broadcast", "query_users", "query_files", "query_scope", "admin_add", "admin_remove", "create_subject", "help", "unknown".
 Rules:
+- Any greeting, salutation, or typo of a greeting (مرحبا، أهلا، أهلين، السلام عليكم، صباح الخير، مساء الخير، هاي، hello، hi، hey، etc.) MUST use action="greeting" (NEVER "unknown").
+- Any request to switch/change scope (غير السكوب، تغيير، عايز أروح لسكوب تاني، هنروح لسكوب تاني، حتى لو في أخطاء إملائية) MUST use action="change_scope".
+- Any request to make a scope their personal default (خلي السكوب ده الأساسي، ثبت القسم ده، الافتراضي) MUST use action="set_default_scope".
 - NEVER invent or guess a phone number in "target" if the user did not type digits in Message.
 - NEVER put internal keys with underscores (like ميكانيكا__second__term2) or English section keys in "clarify"; always use the Arabic "name".
 - For admin_add/move, extract "subject" (from tree or null) and "doctor" (doctor name mentioned or null).
@@ -4271,7 +4474,7 @@ Return ONLY valid JSON:
           const action = String(intent?.action || "unknown").toLowerCase();
           console.log("WA intent:", waId, action, JSON.stringify({ scope: intent?.scope, section: intent?.section, target: intent?.target }));
           if (trace) trace.push({ waId, action, intent });
-          if (intent?.clarify && !["admin_add", "admin_remove", "query_users", "query_files", "query_scope", "help"].includes(action)) {
+          if (intent?.clarify && !["greeting", "change_scope", "set_default_scope", "create_subject", "admin_add", "admin_remove", "query_users", "query_files", "query_scope", "help"].includes(action)) {
             await waSendReply(waId, intent.clarify, env);
             continue;
           }
@@ -4380,8 +4583,46 @@ Return ONLY valid JSON:
             continue;
           }
 
-          if (action === "upload") {
+          if (action === "change_scope") {
+            await waSetCurrentScope(db, waId, null);
+            if (trace) trace.push({ waId, status: "change_scope_picker" });
             await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: {}, env, db, trace });
+            continue;
+          }
+
+          if (action === "set_default_scope") {
+            const defTarget = (intent?.scope && intent.scope !== "ALL" && allowedScopes.includes(targetScope))
+              ? targetScope
+              : (stickyScope || (allowedScopes.length === 1 ? allowedScopes[0] : null));
+            if (!defTarget) {
+              await waSendReply(waId, "اختار السكوب الأول وبعدين قولي أخليه الأساسي.", env);
+              await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: {}, env, db, trace });
+              continue;
+            }
+            await waSetDefaultScope(db, waId, defTarget);
+            if (trace) trace.push({ waId, status: "default_scope_set", scopeKey: defTarget });
+            await waSendReply(waId, `تمام، خليت ${waScopeArabicName(defTarget)} هو السكوب الأساسي بتاعك. تقدر تغيره في أي وقت.`, env);
+            continue;
+          }
+
+          if (action === "upload") {
+            if (pendingFile) {
+              await waPrepareUploadConfirmation({
+                waId,
+                bindings,
+                scopeKey: pendingFile.scope_key || activeScope,
+                mediaId: pendingFile.media_id,
+                mimeType: pendingFile.mime_type,
+                originalName: pendingFile.original_name,
+                ext: pendingFile.file_ext,
+                description: effectiveText,
+                env,
+                db,
+                trace,
+              });
+              continue;
+            }
+            await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: stickyScope ? { scopeKey: stickyScope } : {}, env, db, trace });
             continue;
           }
 
@@ -4545,15 +4786,8 @@ Return ONLY valid JSON:
             continue;
           }
 
-          if (action === "help") {
-            const docBinding = bindings.find((b) => b.doctor_name);
-            const prefixGreet = docBinding
-              ? `أهلاً دكتور ${String(docBinding.doctor_name).replace(/^د\//, "").trim()}، انت أدمن على:\n`
-              : "أهلاً بيك، انت أدمن على:\n";
-            const greet = `${prefixGreet}${waFormatRolesList(bindings)}`;
-            if (trace) trace.push({ waId, status: "help_greet", greet });
-            await waSendReply(waId, greet, env);
-            await waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state: {}, env, db, trace });
+          if (action === "greeting" || action === "help") {
+            await waHandleGreeting({ waId, bindings, allScopes, userState, env, db, trace });
             continue;
           }
 
