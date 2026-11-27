@@ -987,13 +987,105 @@ async function formatScopeDriveName(scopeKey, env) {
       return rtdb.botName.trim().replace(/[\\/]/g, "-");
     }
   } catch {}
-  const parts = String(scopeKey || "").split("__");
-  if (parts.length === 3) {
-    const yr = { prep: "Prep", first: "Year 1", second: "Year 2", third: "Year 3", fourth: "Year 4" }[parts[1]] || parts[1];
-    const tm = { term1: "Term 1", term2: "Term 2" }[parts[2]] || parts[2];
-    return `${parts[0]} · ${yr} · ${tm}`.replace(/[\\/]/g, "-");
+  return String(scopeKey || "University Library").replace(/[\\/]/g, "-");
+}
+
+async function getOrCreateScopeDriveFolder(accessToken, scopeKey, scopeName, scopesFolderId) {
+  const q = encodeURIComponent(`'${scopesFolderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has { key='scopeKey' and value='${scopeKey.replace(/'/g, "\\'")}' }`);
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const data = await res.json();
+  if (Array.isArray(data.files) && data.files.length > 0) {
+    const existing = data.files[0];
+    if (existing.name !== scopeName) {
+      await fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: scopeName }),
+      });
+    }
+    return existing.id;
   }
-  return String(scopeKey || "Default").replace(/[\\/]/g, "-");
+  const createRes = await fetch("https://www.googleapis.com/drive/v3/files", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: scopeName,
+      mimeType: "application/vnd.google-apps.folder",
+      parents: [scopesFolderId],
+      appProperties: { scopeKey },
+    }),
+  });
+  const created = await createRes.json();
+  if (!created.id) throw new Error(`Failed to create Drive scope folder "${scopeName}": ${JSON.stringify(created)}`);
+  return created.id;
+}
+
+async function mergeDriveFolderInto(accessToken, srcFolderId, dstFolderId) {
+  const q = encodeURIComponent(`'${srcFolderId}' in parents and trashed=false`);
+  const srcRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType)&pageSize=100`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const srcFiles = (await srcRes.json()).files || [];
+  const dstQ = encodeURIComponent(`'${dstFolderId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  const dstRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${dstQ}&fields=files(id,name)&pageSize=100`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const dstFolders = (await dstRes.json()).files || [];
+  const moved = [];
+  for (const f of srcFiles) {
+    if (f.mimeType === "application/vnd.google-apps.folder") {
+      const match = dstFolders.find((d) => d.name === f.name);
+      if (match) {
+        const sub = await mergeDriveFolderInto(accessToken, f.id, match.id);
+        moved.push(...sub);
+        await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        continue;
+      }
+    }
+    await fetch(`https://www.googleapis.com/drive/v3/files/${f.id}?addParents=${encodeURIComponent(dstFolderId)}&removeParents=${encodeURIComponent(srcFolderId)}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    moved.push({ id: f.id, name: f.name, to: dstFolderId });
+  }
+  return moved;
+}
+
+async function handleAdminDriveCanonicalize(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const perm = await getCallerPermission(request, body, normalizeScopeKey(body.scopeKey, env), env);
+  if (!perm.allowed || perm.tier !== "owner") {
+    return jsonResponse(request, { error: "Owner permission required" }, 403);
+  }
+  const accessToken = await getDriveAccessToken(env);
+  const mappings = Array.isArray(body.mappings) ? body.mappings : [];
+  const renamed = [];
+  for (const m of mappings) {
+    const scopeName = await formatScopeDriveName(m.scopeKey, env);
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${m.folderId}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: scopeName, appProperties: { scopeKey: m.scopeKey } }),
+    });
+    const d = await r.json();
+    renamed.push({ scopeKey: m.scopeKey, folderId: m.folderId, name: d.name || scopeName });
+  }
+  let merged = [];
+  let deletedDuplicate = false;
+  if (body.duplicateFolderId && body.canonicalFolderId) {
+    merged = await mergeDriveFolderInto(accessToken, body.duplicateFolderId, body.canonicalFolderId);
+    const delR = await fetch(`https://www.googleapis.com/drive/v3/files/${body.duplicateFolderId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    deletedDuplicate = delR.ok;
+  }
+  return jsonResponse(request, { ok: true, renamed, merged, deletedDuplicate });
 }
 
 async function handleUploadFile(request, env) {
@@ -1027,7 +1119,7 @@ async function handleUploadFile(request, env) {
     const scopeFolderName = await formatScopeDriveName(scopeKey, env);
     let currentFolderId = env.DRIVE_FOLDER_ID || "1T0MwUb-dc3UN3hMjrio1GVT6lm1mQl4Q";
     currentFolderId = await getOrCreateDriveFolder(accessToken, "Scopes", currentFolderId);
-    currentFolderId = await getOrCreateDriveFolder(accessToken, scopeFolderName, currentFolderId);
+    currentFolderId = await getOrCreateScopeDriveFolder(accessToken, scopeKey, scopeFolderName, currentFolderId);
     if (subject) currentFolderId = await getOrCreateDriveFolder(accessToken, subject, currentFolderId);
     if (doctor) currentFolderId = await getOrCreateDriveFolder(accessToken, doctor, currentFolderId);
 
@@ -2014,6 +2106,9 @@ export default {
       }
       if (path === "/admin/cleanup-scopes" && request.method === "POST") {
         return await handleAdminCleanupScopes(request, env);
+      }
+      if (path === "/admin/drive-canonicalize" && request.method === "POST") {
+        return await handleAdminDriveCanonicalize(request, env);
       }
       if (path === "/vote-poll" && request.method === "POST") {
         return await handleVotePoll(request, env);
