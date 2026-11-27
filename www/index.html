@@ -7679,7 +7679,7 @@
         const VAPID_KEY = "BCmmvd3JEj26OLT_bEl986rldLpJiSPjAzjBsRaVN-OO5RCj_dcLXexMobA4K9Y9-3Zrv4Tc2s1H9uakLoIEf0Y";
 
         const defaultDatabase = {};
-        const defaultConfig = { botName: "University Library", botStatus: "Online", botIcon: "🎓", botImage: "", bgImage: "", typingSpeed: 600, admins: [], subjectAdmins: {}, latestNotificationUpdate: 0, recentUpdates: [], generalBroadcast: { active: false, title: "", body: "", timestamp: 0 }, englishFont: "'Inter', sans-serif", arabicFont: "'Cairo', sans-serif", appName: "UniBot Pro", appIcon: "", appVersion: 1, themeColor: "#3b82f6", botMsgColor: "#ffffff", welcomeMessage: "Welcome! 🎓<br>This is <b>{botName}</b>.<br>Please select a subject to begin.", subjectPrompt: "<b>{name}</b>\nPlease select a Doctor 👇", doctorPrompt: "<b>{name}</b>\nSelect a section 👇", categoryPrompt: "<b>{name}</b> list:", backSubject: "Back to <b>{name}</b> doctors:", backDoctor: "Back to <b>{name}</b> sections:", backMain: "Back to Main Menu.", schedules: [], activeAlerts: [], weeklyTasks: { tasks: {} }, database: defaultDatabase };
+        const defaultConfig = { botName: "2nd MEC T2", botStatus: "Online", botIcon: "🎓", botImage: "", bgImage: "", typingSpeed: 600, admins: [], subjectAdmins: {}, latestNotificationUpdate: 0, recentUpdates: [], generalBroadcast: { active: false, title: "", body: "", timestamp: 0 }, englishFont: "'Inter', sans-serif", arabicFont: "'Cairo', sans-serif", appName: "UniBot Pro", appIcon: "", appVersion: 1, themeColor: "#3b82f6", botMsgColor: "#ffffff", welcomeMessage: "Welcome! 🎓<br>This is <b>{botName}</b>.<br>Please select a subject to begin.", subjectPrompt: "<b>{name}</b>\nPlease select a Doctor 👇", doctorPrompt: "<b>{name}</b>\nSelect a section 👇", categoryPrompt: "<b>{name}</b> list:", backSubject: "Back to <b>{name}</b> doctors:", backDoctor: "Back to <b>{name}</b> sections:", backMain: "Back to Main Menu.", schedules: [], activeAlerts: [], weeklyTasks: { tasks: {} }, database: defaultDatabase };
         let CONFIG = { ...defaultConfig };
         let database = CONFIG.database;
         let auth; let isAuthInitialized = false; let deferredPrompt; let refreshInterval = null; let fuseSearchEngine = null;
@@ -7754,10 +7754,58 @@
                 return { department: parsed.department, year: parsed.year || 'first', term: parsed.term };
             } catch (e) { return null; }
         }
+        function buildScopeBotName(scopeOrKey) {
+            let depRaw = '', progRaw = '', yearRaw = '', termRaw = '';
+            if (typeof scopeOrKey === 'string') {
+                const parts = scopeOrKey.split('__');
+                depRaw = parts[0] || '';
+                yearRaw = parts[1] || 'second';
+                termRaw = parts[2] || 'term2';
+            } else if (scopeOrKey && typeof scopeOrKey === 'object') {
+                depRaw = scopeOrKey.department || '';
+                progRaw = scopeOrKey.program || '';
+                yearRaw = scopeOrKey.year || 'second';
+                termRaw = scopeOrKey.term || 'term2';
+            }
+            const tLower = String(termRaw).toLowerCase();
+            const termStr = tLower === 'term1' || tLower === 't1' ? 'T1' : 'T2';
+            const yLower = String(yearRaw).toLowerCase();
+            const dLower = String(depRaw).toLowerCase();
+            if (yLower === 'prep' || dLower.includes('اعدادي') || dLower.includes('basic engineering')) {
+                return `Prep ${termStr}`;
+            }
+            const yearStr = { first: '1st', second: '2nd', third: '3rd', fourth: '4th' }[yLower] || '2nd';
+            let deptStr = 'MEC';
+            if (dLower.includes('geomatics') || dLower.includes('مساح')) deptStr = 'Geomatics';
+            else if (dLower.includes('architectural') || dLower.includes('عمار')) deptStr = 'ARCH';
+            else if (dLower.includes('civil') || dLower.includes('مدن') || dLower.includes('تشييد') || dLower.includes('بنية')) deptStr = 'Civil';
+            else if (dLower.includes('communications') || dLower.includes('اتصال') || dLower.includes('حاسبات')) deptStr = 'COMM';
+            else if (dLower.includes('electrical') || dLower.includes('كهرب')) deptStr = 'ELEC';
+            else if (dLower.includes('mechanical') || dLower.includes('ميكانيك') || dLower.includes('قوى ميكانيكية') || dLower.includes('انتاج') || dLower.includes('ميكاترونكس') || dLower.includes('سيارات')) deptStr = 'MEC';
+
+            let progStr = '';
+            const pLower = String(progRaw).toLowerCase();
+            if (pLower && deptStr !== 'ARCH' && deptStr !== 'Geomatics') {
+                if (pLower.includes('power')) progStr = 'Power';
+                else if (pLower.includes('electronics')) progStr = 'Electronics';
+                else if (pLower.includes('computer')) progStr = 'Computer';
+                else if (pLower.includes('production')) progStr = 'Production';
+                else if (pLower.includes('mechatronics')) progStr = 'Mechatronics';
+                else if (pLower.includes('general')) progStr = 'General';
+                else if (pLower.includes('structural')) progStr = 'Structural';
+            }
+            return [yearStr, deptStr, progStr, termStr].filter(Boolean).join(' ');
+        }
+
         function applyScopeRuntime(scope) {
             APP_SCOPE = scope;
             const scopeKey = buildScopeKey(scope);
             FIREBASE_DB_URL = `${FIREBASE_DB_ROOT_URL}/scopes/${encodeURIComponent(scopeKey)}`;
+            if (typeof CONFIG === 'object' && CONFIG) {
+                CONFIG.botName = buildScopeBotName(scope);
+            }
+            const hn = document.getElementById('header-name');
+            if (hn) hn.innerText = buildScopeBotName(scope);
             if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
                 navigator.serviceWorker.controller.postMessage({ type: 'SET_SCOPE', scopeKey });
             }
@@ -11252,6 +11300,9 @@ window.enableNotifications = async function () {
                     cloudData = cloudData.data;
                 }
                 CONFIG = { ...defaultConfig, ...(cloudData || {}) };
+                if (!CONFIG.botName || /^University Library/i.test(CONFIG.botName.trim())) {
+                    CONFIG.botName = buildScopeBotName(APP_SCOPE || getDefaultScope());
+                }
                 if (cloudData && cloudData.database) CONFIG.database = cloudData.database;
                 else CONFIG.database = defaultDatabase;
                 const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
@@ -11618,66 +11669,6 @@ window.enableNotifications = async function () {
           <div style="font-size:11px;color:#94a3b8;">📞 ${m.phone}</div>
           ${m.email ? `<div style="font-size:11px;color:#93c5fd;">📧 ${m.email}</div>` : ''}
           ${m.student_code ? `<div style="font-size:11px;color:#a78bfa;">🎓 Student Code: ${m.student_code}</div>` : ''}
-          ${m.uid ? `<div style="font-size:10px;color:#475569;">🔑 UID: ${m.uid}</div>` : ''}
-          <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
-            <button class="btn-sm btn-edit" style="margin:0;font-size:10px;" onclick="window.promoteFromChat('${m.email || ''}','${m.phone}','${m.name}')">⬆️ Make Admin</button>
-          </div>
-        </div>
-      `).join('');
-            } catch (e) {
-                container.innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
-            }
-        };
-
-        window.promoteFromChat = function (email, phone, name) {
-            if (!email) return alert(`مفيش email مسجل لـ ${name} — اطلب منه يعمل Sign In الأول`);
-            const type = confirm(`عايز تعينه General Admin?\nاضغط OK للـ General\nاضغط Cancel لـ Subject Admin`) ? 'general' : 'subject';
-            let subject = '';
-            if (type === 'subject') {
-                subject = prompt('اكتب اسم المادة أو الجروب:', '');
-                if (!subject) return;
-            }
-            if (!CONFIG.admins) CONFIG.admins = [];
-            const exists = CONFIG.admins.some(a => (typeof a === 'string' ? a : a.email).toLowerCase() === email.toLowerCase());
-            if (exists) return alert('الإيميل ده موجود بالفعل في الأدمنز');
-            CONFIG.admins.push({ email, type, subject });
-            renderAdminList();
-            alert(`✅ تم تعيين ${name} كـ ${type === 'general' ? 'General Admin' : 'Subject Admin لـ ' + subject}`);
-        };
-        window.addAdmin = function () {
-            const email = document.getElementById('admin-add-input').value.trim();
-            if (!email || !email.includes('@')) return showToast("Valid email required", "error");
-            const type = document.getElementById('admin-type-select').value;
-            const subject = type === 'subject' ? document.getElementById('admin-subject-select').value : '';
-            if (type === 'subject' && !subject) return showToast("اختار الماده الأول", "error");
-            if (!CONFIG.admins) CONFIG.admins = [];
-            // check duplicate
-            const exists = CONFIG.admins.some(a => {
-                const ae = typeof a === 'string' ? a : a.email;
-                return ae.toLowerCase() === email.toLowerCase();
-            });
-            if (exists) return showToast("Email already added", "error");
-            const entry = type === 'general' ? { email, type: 'general', subject: '' } : { email, type: 'subject', subject };
-            CONFIG.admins.push(entry);
-            document.getElementById('admin-add-input').value = '';
-            renderAdminList();
-        };
-        window.removeAdmin = function (index) {
-            showConfirmModal("Remove Admin", "Are you sure?", (confirmed) => {
-                if (confirmed) {
-                    CONFIG.admins.splice(index, 1);
-                    renderAdminList();
-                }
-            });
-        };
-
-        // ==========================================
-        // === OWNER-ONLY 3-TIER ADMIN MANAGEMENT ===
-        // ==========================================
-        let _admScopeCache = {};
-        function admSetStatus(msg, isErr) {
-            const el = document.getElementById('adm-status-msg');
-            if (!el) return;
             if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
             el.style.display = 'block';
             el.style.color = isErr ? '#f87171' : '#4ade80';
@@ -11685,17 +11676,11 @@ window.enableNotifications = async function () {
         }
         function formatScopeDisplayName(scopeKey) {
             const cachedName = _admScopeCache[scopeKey]?.parsed?.botName;
-            if (cachedName) return cachedName;
-            if (APP_SCOPE && typeof buildScopeKey === 'function' && buildScopeKey(APP_SCOPE) === scopeKey && CONFIG?.botName) {
+            if (cachedName && !/^University Library/i.test(cachedName.trim())) return cachedName;
+            if (APP_SCOPE && typeof buildScopeKey === 'function' && buildScopeKey(APP_SCOPE) === scopeKey && CONFIG?.botName && !/^University Library/i.test(CONFIG.botName.trim())) {
                 return CONFIG.botName;
             }
-            const parts = String(scopeKey || '').split('__');
-            if (parts.length === 3) {
-                const yr = { prep: 'Prep', first: 'Year 1', second: 'Year 2', third: 'Year 3', fourth: 'Year 4' }[parts[1]] || parts[1];
-                const tm = { term1: 'Term 1', term2: 'Term 2' }[parts[2]] || parts[2];
-                return `${parts[0]} · ${yr} · ${tm}`;
-            }
-            return String(scopeKey || '');
+            return buildScopeBotName(scopeKey);
         }
         window.admInitManagement = async function () {
             if (!isOwnerUser()) return;

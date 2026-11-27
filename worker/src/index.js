@@ -980,14 +980,34 @@ async function uploadToDriveMultipart(accessToken, file, parentId) {
 // ==========================================
 // 4. Route Handlers
 // ==========================================
+function buildScopeBotName(scopeKey) {
+  const parts = String(scopeKey || "").split("__");
+  const depRaw = (parts[0] || "").toLowerCase();
+  const yLower = (parts[1] || "second").toLowerCase();
+  const tLower = (parts[2] || "term2").toLowerCase();
+  const termStr = tLower === "term1" || tLower === "t1" ? "T1" : "T2";
+  if (yLower === "prep" || depRaw.includes("اعدادي") || depRaw.includes("basic engineering")) {
+    return `Prep ${termStr}`;
+  }
+  const yearStr = { first: "1st", second: "2nd", third: "3rd", fourth: "4th" }[yLower] || "2nd";
+  let deptStr = "MEC";
+  if (depRaw.includes("geomatics") || depRaw.includes("مساح")) deptStr = "Geomatics";
+  else if (depRaw.includes("architectural") || depRaw.includes("عمار")) deptStr = "ARCH";
+  else if (depRaw.includes("civil") || depRaw.includes("مدن")) deptStr = "Civil";
+  else if (depRaw.includes("communications") || depRaw.includes("اتصال")) deptStr = "COMM";
+  else if (depRaw.includes("electrical") || depRaw.includes("كهرب")) deptStr = "ELEC";
+  else if (depRaw.includes("mechanical") || depRaw.includes("ميكانيك")) deptStr = "MEC";
+  return `${yearStr} ${deptStr} ${termStr}`;
+}
+
 async function formatScopeDriveName(scopeKey, env) {
   try {
     const rtdb = await getDatabase(scopeKey, env);
-    if (rtdb && typeof rtdb.botName === "string" && rtdb.botName.trim()) {
+    if (rtdb && typeof rtdb.botName === "string" && rtdb.botName.trim() && !/^University Library/i.test(rtdb.botName.trim())) {
       return rtdb.botName.trim().replace(/[\\/]/g, "-");
     }
   } catch {}
-  return String(scopeKey || "University Library").replace(/[\\/]/g, "-");
+  return buildScopeBotName(scopeKey).replace(/[\\/]/g, "-");
 }
 
 async function getOrCreateScopeDriveFolder(accessToken, scopeKey, scopeName, scopesFolderId) {
@@ -1063,17 +1083,42 @@ async function handleAdminDriveCanonicalize(request, env) {
     return jsonResponse(request, { error: "Owner permission required" }, 403);
   }
   const accessToken = await getDriveAccessToken(env);
+  const dbToken = await getRtdbAccessToken(env);
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const scopeNames = body.scopeNames && typeof body.scopeNames === "object" ? body.scopeNames : {};
+  const rtdbUpdated = [];
+  for (const [sk, newName] of Object.entries(scopeNames)) {
+    const rtdb = await getDatabase(sk, env);
+    rtdb.botName = newName;
+    const r = await fetch(`${base}/scopes/${encodeURIComponent(sk)}.json?access_token=${encodeURIComponent(dbToken)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data: JSON.stringify(rtdb) }),
+    });
+    if (r.ok) rtdbUpdated.push({ scopeKey: sk, botName: newName });
+  }
+  const scopesRootId = body.scopesRootId || "1wOSHn8MGaDIr2ZcuuC7JRXWvq5Yz6KPh";
   const mappings = Array.isArray(body.mappings) ? body.mappings : [];
   const renamed = [];
   for (const m of mappings) {
-    const scopeName = await formatScopeDriveName(m.scopeKey, env);
-    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${m.folderId}`, {
+    const scopeName = scopeNames[m.scopeKey] || await formatScopeDriveName(m.scopeKey, env);
+    let targetId = m.folderId;
+    if (!targetId) {
+      const q = encodeURIComponent(`'${scopesRootId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has { key='scopeKey' and value='${m.scopeKey.replace(/'/g, "\\'")}' }`);
+      const sr = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const sd = await sr.json();
+      if (Array.isArray(sd.files) && sd.files.length > 0) targetId = sd.files[0].id;
+    }
+    if (!targetId) continue;
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${targetId}?supportsAllDrives=true`, {
       method: "PATCH",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({ name: scopeName, appProperties: { scopeKey: m.scopeKey } }),
     });
     const d = await r.json();
-    renamed.push({ scopeKey: m.scopeKey, folderId: m.folderId, name: d.name || scopeName });
+    renamed.push({ scopeKey: m.scopeKey, folderId: targetId, ok: r.ok, status: r.status, response: d });
   }
   let merged = [];
   let deletedDuplicate = false;
@@ -1085,7 +1130,7 @@ async function handleAdminDriveCanonicalize(request, env) {
     });
     deletedDuplicate = delR.ok;
   }
-  return jsonResponse(request, { ok: true, renamed, merged, deletedDuplicate });
+  return jsonResponse(request, { ok: true, rtdbUpdated, renamed, merged, deletedDuplicate });
 }
 
 async function handleUploadFile(request, env) {
