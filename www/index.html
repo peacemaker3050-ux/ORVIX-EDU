@@ -11695,6 +11695,446 @@ window.enableNotifications = async function () {
                         btn.textContent = sub;
                         btn.onclick = () => window.adminSelectSubject(sub);
                         if (!isRestricted) {
+                            attachLongPress(btn, () => window.deleteAdminSubject(sub));
+                        }
+                        stripEl.appendChild(btn);
+                    });
+                }
+            }
+
+            // 2. Doctors Panel
+            const docListEl = document.getElementById('admin-doc-list');
+            const addDocRow = document.getElementById('admin-add-doc-row');
+            if (addDocRow) addDocRow.style.display = curSub ? 'flex' : 'none';
+            const doctors = (curSub && database[curSub] && Array.isArray(database[curSub].doctors)) ? database[curSub].doctors : [];
+            if (docListEl) {
+                docListEl.innerHTML = '';
+                if (!curSub) {
+                    docListEl.innerHTML = '<div class="home-col-empty">Select a subject</div>';
+                } else if (doctors.length === 0) {
+                    docListEl.innerHTML = '<div class="home-col-empty">No doctors yet</div>';
+                } else {
+                    doctors.forEach(doc => {
+                        const row = document.createElement('div');
+                        row.className = 'home-split-item' + (curDoc === doc ? ' active' : '');
+                        row.style.justifyContent = 'space-between';
+                        const lbl = document.createElement('span');
+                        lbl.className = 'home-split-item-label';
+                        lbl.dir = adminTextDir(doc);
+                        lbl.textContent = doc;
+                        row.onclick = () => window.adminSelectDoctor(doc);
+                        attachLongPress(row, () => window.deleteAdminDoctor(doc));
+                        row.appendChild(lbl);
+                        docListEl.appendChild(row);
+                    });
+                }
+            }
+
+            // 3. Folders Panel
+            const secListEl = document.getElementById('admin-sec-list');
+            const secTitleEl = document.getElementById('admin-sec-title');
+            const secBackEl = document.getElementById('admin-sec-back');
+            const addFolderRow = document.getElementById('admin-add-folder-row');
+            if (secTitleEl) secTitleEl.textContent = folderStack.length > 0 ? folderStack[folderStack.length - 1] : 'Folders';
+            if (secBackEl) secBackEl.style.display = folderStack.length > 0 ? 'inline-block' : 'none';
+            if (addFolderRow) addFolderRow.style.display = (curSub && curDoc) ? 'flex' : 'none';
+
+            let currentItems = [];
+            if (curSub && curDoc && database[curSub] && database[curSub][curDoc]) {
+                currentItems = getAdminCurrentContent();
+            }
+            const folders = Array.isArray(currentItems) ? currentItems.filter(it => it && it.type === 'folder') : [];
+            const files = Array.isArray(currentItems) ? currentItems.filter(it => it && it.type !== 'folder') : [];
+
+            if (secListEl) {
+                secListEl.innerHTML = '';
+                const shouldCollapseForFiles = isTeacherLayout && folderStack.length > 0 && folders.length === 0;
+                if (shouldCollapseForFiles) {
+                    secListEl.style.display = 'none';
+                } else {
+                    secListEl.style.display = isTeacherLayout ? 'grid' : '';
+                    if (isTeacherLayout) {
+                        secListEl.style.gridTemplateColumns = '1fr 1fr';
+                        secListEl.style.gap = '6px';
+                        secListEl.style.maxHeight = '196px';
+                        secListEl.style.overflowY = 'auto';
+                    } else {
+                        secListEl.style.gridTemplateColumns = '';
+                        secListEl.style.gap = '';
+                        secListEl.style.maxHeight = '190px';
+                    }
+                    if (!curDoc) {
+                        secListEl.innerHTML = '<div class="home-col-empty" style="grid-column:1/-1;">Select a doctor</div>';
+                    } else if (folders.length === 0) {
+                        secListEl.innerHTML = '<div class="home-col-empty" style="grid-column:1/-1;">No folders here</div>';
+                    } else {
+                        folders.forEach(folder => {
+                            const row = document.createElement('div');
+                            row.className = 'home-split-item';
+                            row.style.justifyContent = 'space-between';
+                            const lbl = document.createElement('span');
+                            lbl.className = 'home-split-item-label';
+                            lbl.dir = adminTextDir(folder.name);
+                            lbl.textContent = `📂 ${folder.name}`;
+                            row.onclick = () => window.adminSelectFolder(folder.name);
+                            attachLongPress(row, () => window.deleteAdminFolder(folder.name));
+                            row.appendChild(lbl);
+                            secListEl.appendChild(row);
+                        });
+                    }
+                }
+            }
+
+            // 4. Upload Target Label
+            const targetLbl = document.getElementById('admin-upload-target-label');
+            if (targetLbl) {
+                targetLbl.textContent = curDoc
+                    ? `Target: ${[curSub, curDoc, ...folderStack].join(' › ')}`
+                    : 'Select a subject, doctor, and folder above to upload.';
+            }
+
+            // 5. Files List Below Upload Area (for delete management)
+            const filesListEl = document.getElementById('admin-files-list');
+            if (filesListEl) {
+                filesListEl.innerHTML = '';
+                if (!curDoc) {
+                    filesListEl.innerHTML = '<div style="font-size:12px;color:#64748b;">Select a doctor/folder to view files.</div>';
+                } else if (files.length === 0) {
+                    filesListEl.innerHTML = '<div style="font-size:12px;color:#64748b;">No files in this folder.</div>';
+                } else {
+                    files.forEach(f => {
+                        const row = document.createElement('div');
+                        row.className = 'data-item';
+                        row.style.marginBottom = '0';
+                        const nameEl = document.createElement('span');
+                        nameEl.className = 'data-name';
+                        nameEl.dir = adminTextDir(f.name);
+                        nameEl.textContent = f.name;
+                        attachLongPress(row, () => window.deleteAdminFile(f.name));
+                        row.appendChild(nameEl);
+                        filesListEl.appendChild(row);
+                    });
+                }
+            }
+        }
+
+        window.adminSelectSubject = function (sub) {
+            adminNavStack = [sub];
+            renderAdminDataView();
+        };
+        window.adminSelectDoctor = function (doc) {
+            if (!adminNavStack[0]) return;
+            adminNavStack = [adminNavStack[0], doc];
+            renderAdminDataView();
+        };
+        window.adminSelectFolder = function (folderName) {
+            if (adminNavStack.length < 2) return;
+            adminNavStack.push(folderName);
+            renderAdminDataView();
+        };
+        window.adminPopFolder = function () {
+            if (adminNavStack.length > 2) {
+                adminNavStack.pop();
+                renderAdminDataView();
+            }
+        };
+        window.adminCreateSubject = function () {
+            if (getAdminSubjects() !== null) return;
+            const inp = document.getElementById('admin-new-subject-input');
+            const name = (inp ? inp.value : '').trim();
+            if (!name || database[name]) return;
+            database[name] = { doctors: [] };
+            inp.value = '';
+            adminNavStack = [name];
+            saveConfigToBin(CONFIG);
+            logAdminAudit('ADD_SUBJECT', name, `Created subject "${name}"`);
+            renderAdminDataView();
+        };
+        window.adminCreateDoctor = function () {
+            const sub = adminNavStack[0];
+            if (!sub) return;
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            const inp = document.getElementById('admin-new-doc-input');
+            const name = (inp ? inp.value : '').trim();
+            if (!name) return;
+            if (!database[sub]) database[sub] = { doctors: [] };
+            if (database[sub].doctors.includes(name)) return;
+            database[sub].doctors.push(name);
+            database[sub][name] = { root: [] };
+            inp.value = '';
+            adminNavStack = [sub, name];
+            saveConfigToBin(CONFIG);
+            logAdminAudit('ADD_DOCTOR', `${sub} › ${name}`, `Added doctor "${name}" to ${sub}`);
+            renderAdminDataView();
+        };
+        window.adminCreateFolder = function () {
+            if (adminNavStack.length < 2) return;
+            adminAddType = 'folder';
+            window.addAdminDataItem();
+        };
+        function setUploadStatusMsg(msg, color = '#60a5fa') {
+            const el = document.getElementById('upload-progress');
+            if (!el) return;
+            if (!msg) {
+                el.style.display = 'none';
+                el.innerText = '';
+                return;
+            }
+            el.style.display = 'block';
+            el.style.color = color;
+            el.innerText = msg;
+        }
+        window.adminUploadCurrentFile = function () {
+            if (adminNavStack.length < 2) {
+                setUploadStatusMsg('⚠️ Please select a subject and doctor first.', '#f87171');
+                return;
+            }
+            adminAddType = 'file';
+            window.addAdminDataItem();
+        };
+        window.deleteAdminSubject = function (sub) {
+            if (getAdminSubjects() !== null) return;
+            showConfirmModal('Delete Subject', `Delete "${sub}" and all its contents?`, (ok) => {
+                if (!ok) return;
+                const snapshot = JSON.parse(JSON.stringify(database[sub] || { doctors: [] }));
+                delete database[sub];
+                if (adminNavStack[0] === sub) adminNavStack = [];
+                saveConfigToBin(CONFIG);
+                logAdminAudit('DELETE_SUBJECT', sub, `Deleted subject "${sub}"`, { kind: 'subject', subject: sub, payload: snapshot });
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
+        window.deleteAdminDoctor = function (doc) {
+            const sub = adminNavStack[0];
+            if (!sub || !database[sub]) return;
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            showConfirmModal('Delete Doctor', `Delete "${doc}" from ${sub}?`, (ok) => {
+                if (!ok) return;
+                const snapshot = JSON.parse(JSON.stringify(database[sub][doc] || { root: [] }));
+                database[sub].doctors = (database[sub].doctors || []).filter(d => d !== doc);
+                delete database[sub][doc];
+                if (adminNavStack[1] === doc) adminNavStack = [sub];
+                saveConfigToBin(CONFIG);
+                logAdminAudit('DELETE_DOCTOR', `${sub} › ${doc}`, `Deleted doctor "${doc}" from ${sub}`, { kind: 'doctor', subject: sub, doctor: doc, payload: snapshot });
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
+        window.deleteAdminFolder = function (folderName) {
+            const sub = adminNavStack[0];
+            const doc = adminNavStack[1];
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            showConfirmModal('Delete Folder', `Delete folder "${folderName}" and its contents?`, (ok) => {
+                if (!ok) return;
+                const list = getAdminCurrentContent();
+                const idx = list.findIndex(it => it && it.type === 'folder' && it.name === folderName);
+                let snapshot = null;
+                if (idx !== -1) { snapshot = JSON.parse(JSON.stringify(list[idx])); list.splice(idx, 1); }
+                saveConfigToBin(CONFIG);
+                if (snapshot) logAdminAudit('DELETE_FOLDER', `${sub} › ${doc} › ${folderName}`, `Deleted folder "${folderName}"`, { kind: 'folder', subject: sub, doctor: doc, folderPath: adminNavStack.slice(2), payload: snapshot });
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
+        window.deleteAdminFile = function (fileName) {
+            const sub = adminNavStack[0];
+            const doc = adminNavStack[1];
+            const allowed = getAdminSubjects();
+            if (allowed && !allowed.includes(sub)) return;
+            showConfirmModal('Delete File', `Delete file "${fileName}"?`, (ok) => {
+                if (!ok) return;
+                const list = getAdminCurrentContent();
+                const idx = list.findIndex(it => it && it.type !== 'folder' && it.name === fileName);
+                let snapshot = null;
+                if (idx !== -1) { snapshot = JSON.parse(JSON.stringify(list[idx])); list.splice(idx, 1); }
+                saveConfigToBin(CONFIG);
+                if (snapshot) logAdminAudit('DELETE_FILE', `${[sub, doc, ...adminNavStack.slice(2), fileName].join(' › ')}`, `Deleted file "${fileName}"`, { kind: 'file', subject: sub, doctor: doc, folderPath: adminNavStack.slice(2), payload: snapshot });
+                renderAdminDataView();
+                initSearchEngine();
+            });
+        };
+        window.adminNavTo = function (index) { if (index === -1) adminNavStack = []; else adminNavStack = adminNavStack.slice(0, index + 1); renderAdminDataView(); }
+        window.setAddType = function (type, el) {
+            adminAddType = type; document.querySelectorAll('.radio-label').forEach(l => l.classList.remove('active')); el.classList.add('active'); document.getElementById('file-link-input-group').style.display = type === 'file' ? 'block' : 'none';
+            document.getElementById('new-item-name').style.display = type === 'folder' ? 'block' : 'none';
+        }
+        let sameNameEnabled = true;
+        window.toggleSameName = function () { sameNameEnabled = !sameNameEnabled; const toggle = document.getElementById('same-name-toggle'); const knob = document.getElementById('same-name-knob'); const renameGroup = document.getElementById('rename-input-group'); if (sameNameEnabled) { toggle.style.background = '#3b82f6'; knob.style.left = '22px'; renameGroup.style.display = 'none'; } else { toggle.style.background = '#334155'; knob.style.left = '2px'; renameGroup.style.display = 'block'; } };
+        document.getElementById('same-name-toggle').style.background = '#3b82f6';
+        document.getElementById('same-name-knob').style.left = '22px';
+
+        window.addAdminDataItem = async function () {
+            if (!hasAdminAccess()) {
+                setUploadStatusMsg('❌ Permission denied: your account does not have admin upload access.', '#f87171');
+                return;
+            }
+            const allowedSubjects = getAdminSubjects();
+            if (allowedSubjects && (adminNavStack.length === 0 || !allowedSubjects.includes(adminNavStack[0]))) {
+                setUploadStatusMsg('❌ Permission denied: you can only upload to your assigned subject(s).', '#f87171');
+                return;
+            }
+            const nameInput = document.getElementById('new-item-name');
+            const fileInput = document.getElementById('new-item-file');
+            const progressEl = document.getElementById('upload-progress');
+            const name = nameInput.value.trim();
+
+            // Subject or Doctor level — no file needed
+            if (adminNavStack.length === 0) {
+                if (!name) return showToast("Please enter a name", "error");
+                if (database[name]) return showToast("Subject exists", "error");
+                database[name] = { doctors: [] };
+                saveConfigToBin(CONFIG);
+                logAdminAudit('ADD_SUBJECT', name, `Created subject "${name}"`);
+                renderAdminDataView();
+                nameInput.value = '';
+                return;
+            }
+            if (adminNavStack.length === 1) {
+                if (!name) return showToast("Please enter a name", "error");
+                const sub = adminNavStack[0];
+                if (!database[sub]) database[sub] = { doctors: [] };
+                if (database[sub].doctors.includes(name)) return showToast("Doctor exists", "error");
+                database[sub].doctors.push(name);
+                database[sub][name] = { root: [] };
+                saveConfigToBin(CONFIG);
+                logAdminAudit('ADD_DOCTOR', `${sub} › ${name}`, `Added doctor "${name}" to ${sub}`);
+                renderAdminDataView();
+                nameInput.value = '';
+                return;
+            }
+
+            // File/Folder level
+            if (adminAddType === 'folder') {
+                if (!name) return showToast("Please enter a name", "error");
+                const currentList = getAdminCurrentContent();
+                if (currentList.find(i => i.name === name)) return showToast("Folder exists", "error");
+                const newFolder = { id: Date.now().toString(36), name: name, ts: Date.now(), type: 'folder', children: [] };
+                currentList.push(newFolder);
+                saveConfigToBin(CONFIG);
+                logAdminAudit('ADD_FOLDER', `${adminNavStack.join(' › ')} › ${name}`, `Created folder "${name}"`);
+                renderAdminDataView();
+                nameInput.value = '';
+                initSearchEngine();
+                return;
+            }
+
+            // File upload
+            const file = fileInput?.files?.[0];
+            if (!file) {
+                setUploadStatusMsg('⚠️ Please select a file before uploading.', '#f87171');
+                return;
+            }
+            const fileName = sameNameEnabled ? file.name : (document.getElementById('new-item-rename').value.trim() || file.name);
+
+            try {
+                setUploadStatusMsg('Uploading to Google Drive...', '#60a5fa');
+
+                const RAILWAY_URL = 'https://orvix-unibot-api.love0live0life0alone.workers.dev';
+                const subject = adminNavStack[0] || '';
+                const doctor = adminNavStack[1] || '';
+
+                const formData = new FormData();
+                formData.append('file', file, fileName);
+                formData.append('subject', subject);
+                formData.append('doctor', doctor);
+                const scopeKey = APP_SCOPE ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+                formData.append('scopeKey', scopeKey);
+                const folderPath = adminNavStack.slice(2).join('/');
+                formData.append('folder_path', folderPath);
+                formData.append('notify', 'true');
+                if (typeof auth !== 'undefined' && auth && auth.currentUser) {
+                    try {
+                        const idToken = await auth.currentUser.getIdToken(true);
+                        formData.append('idToken', idToken);
+                    } catch (e) { }
+                }
+                const activeAdminUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+                if (activeAdminUser && activeAdminUser.email) {
+                    formData.append('adminEmail', activeAdminUser.email);
+                    formData.append('adminPassword', activeAdminUser.password || '');
+                }
+
+                const resp = await fetch(`${RAILWAY_URL}/upload-file`, { method: 'POST', body: formData });
+                const rawRespText = await resp.text();
+                let result = {};
+                try { result = JSON.parse(rawRespText); } catch (e) {}
+
+                if (!resp.ok || !result.success) {
+                    throw new Error(result.error || result.message || `Upload rejected (HTTP ${resp.status})`);
+                }
+
+                const newItem = {
+                    id: Date.now().toString(36),
+                    name: fileName,
+                    ts: Date.now(),
+                    type: 'file',
+                    link: result.link
+                };
+
+                const currentList = getAdminCurrentContent();
+                currentList.push(newItem);
+                saveConfigToBin(CONFIG);
+                logAdminAudit('UPLOAD_FILE', `${adminNavStack.join(' › ')} › ${fileName}`, `Uploaded file "${fileName}"`);
+                renderAdminDataView();
+                nameInput.value = '';
+                fileInput.value = '';
+                setUploadStatusMsg(`✅ Uploaded "${fileName}"`, '#4ade80');
+                initSearchEngine();
+            } catch (err) {
+                setUploadStatusMsg('❌ Upload failed: ' + (err.message || 'Unknown error'), '#f87171');
+            }
+        }
+
+        function deleteAdminDataItem(index) {
+            const allowedSubjects = getAdminSubjects();
+            if (allowedSubjects && (adminNavStack.length === 0 || !allowedSubjects.includes(adminNavStack[0]))) return;
+            showConfirmModal("Confirm Delete", "Are you sure?", async (confirmed) => { if (!confirmed) return; if (adminNavStack.length === 0) { const subKeys = Object.keys(database); delete database[subKeys[index]]; } else if (adminNavStack.length === 1) { const sub = adminNavStack[0]; const docName = database[sub].doctors[index]; database[sub].doctors.splice(index, 1); delete database[sub][docName]; } else { const currentList = getAdminCurrentContent(); currentList.splice(index, 1); } saveConfigToBin(CONFIG); renderAdminDataView(); initSearchEngine(); });
+        }
+        window.forceReload = function () { document.getElementById('menu-dropdown').classList.remove('active'); showConfirmModal("Force Reload", "Do you want to fully reload app?", (confirm) => { if (confirm) { localStorage.removeItem(scopedLocalKey()); const currentUrl = new URL(window.location.href); currentUrl.searchParams.set('t', Date.now()); window.location.href = currentUrl.toString(); } }); };
+        function scopedLocalKey() { return 'uniBot_db_' + (APP_SCOPE ? buildScopeKey(APP_SCOPE) : 'default'); }
+        function saveToLocalStorage(data) { try { localStorage.setItem(scopedLocalKey(), JSON.stringify(data)); } catch (e) { } }
+        function loadFromLocalStorage() { try { const data = localStorage.getItem(scopedLocalKey()); if (data) return JSON.parse(data); } catch (e) { } return null; }
+        let _syncInFlight = false;
+        let _lastCloudRawHash = '';
+        async function fetchConfig() {
+            if (_syncInFlight) return;
+            _syncInFlight = true;
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 3500);
+            try {
+                if (window.Capacitor?.Plugins?.Network) {
+                    const net = await window.Capacitor.Plugins.Network.getStatus();
+                    if (!net.connected) throw new Error('Network disconnected');
+                }
+                const response = await fetch(`${FIREBASE_DB_URL}/.json`, { cache: 'no-store', signal: ctrl.signal });
+                if (!response.ok) throw new Error("Failed to fetch");
+                const rawText = await response.text();
+                updateOnlineStatus(true);
+                if (rawText === _lastCloudRawHash) {
+                    const ls = document.getElementById('loading-screen');
+                    if (ls && ls.style.display !== 'none') { ls.style.opacity = '0'; setTimeout(() => { ls.style.display = 'none'; }, 150); }
+                    return;
+                }
+                _lastCloudRawHash = rawText;
+                const raw = JSON.parse(rawText);
+                let cloudData = raw;
+                while (cloudData && typeof cloudData.data === 'string') {
+                    try { cloudData = JSON.parse(cloudData.data); } catch (e) { break; }
+                }
+                if (cloudData && typeof cloudData === 'object' && cloudData.data && typeof cloudData.data === 'object') {
+                    cloudData = cloudData.data;
+                }
+                CONFIG = { ...defaultConfig, ...(cloudData || {}) };
+                if (!CONFIG.botName || /^University Library/i.test(CONFIG.botName.trim())) {
+                    CONFIG.botName = buildScopeBotName(APP_SCOPE || getDefaultScope());
+                }
+                if (cloudData && cloudData.database) CONFIG.database = cloudData.database;
+                else CONFIG.database = defaultDatabase;
+                const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
                 const mergedAdmins = [
                     ...(Array.isArray(cloudData?.admins) ? cloudData.admins : []),
                     ...(Array.isArray(cfgNode.admins) ? cfgNode.admins : [])
