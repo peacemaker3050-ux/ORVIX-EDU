@@ -2792,7 +2792,7 @@ async function waCallGemini(parts, env, jsonMode = false) {
   const geminiKey = String(env.GEMINI_API_KEY || "").trim();
   const groqKey = String(env.GROQ_API_KEY || "").trim();
   if (!geminiKey && !groqKey) throw new Error("GEMINI_API_KEY and GROQ_API_KEY missing");
-  const models = ["gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"];
+  const models = ["gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"];
   let raw = "";
   let data = {};
   let ok = false;
@@ -2827,35 +2827,39 @@ async function waCallGemini(parts, env, jsonMode = false) {
   const hasAudioPart = Array.isArray(parts) && parts.some((p) => p && p.inline_data);
   if (!ok && groqKey && !hasAudioPart) {
     const userText = (Array.isArray(parts) ? parts : []).map((p) => p?.text || "").filter(Boolean).join("\n");
-    const gResp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-        "Content-Type": "application/json",
-        "User-Agent": "ORVIX-EDU-Worker/1.0",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        model: GROQ_CHAT_MODEL,
-        messages: [
-          { role: "system", content: WA_SYSTEM_PROMPT },
-          { role: "user", content: userText },
-        ],
-        temperature: 0.1,
-        ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const gRaw = await gResp.text();
-    let gData = {};
-    try { gData = JSON.parse(gRaw); } catch {}
-    if (gResp.ok) {
-      const gText = String(gData?.choices?.[0]?.message?.content || "").trim();
-      if (!jsonMode) return gText;
-      const cleanedG = gText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-      return JSON.parse(cleanedG);
+    const groqModels = [GROQ_CHAT_MODEL, "llama-3.3-70b-versatile", "llama-3.1-8b-instant"].filter((v, i, a) => v && a.indexOf(v) === i);
+    for (const gm of groqModels) {
+      const gResp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          "Content-Type": "application/json",
+          "User-Agent": "ORVIX-EDU-Worker/1.0",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          model: gm,
+          messages: [
+            { role: "system", content: WA_SYSTEM_PROMPT },
+            { role: "user", content: userText },
+          ],
+          temperature: 0.1,
+          ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const gRaw = await gResp.text();
+      let gData = {};
+      try { gData = JSON.parse(gRaw); } catch {}
+      if (gResp.ok) {
+        const gText = String(gData?.choices?.[0]?.message?.content || "").trim();
+        if (!jsonMode) return gText;
+        const cleanedG = gText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+        return JSON.parse(cleanedG);
+      }
+      console.error(`WA Groq fallback (${gm}) HTTP ${gResp.status}:`, gRaw.slice(0, 200));
+      if (gResp.status !== 429 && gResp.status !== 404 && gResp.status !== 503) break;
     }
-    console.error(`WA Groq fallback HTTP ${gResp.status}:`, gRaw.slice(0, 200));
   }
   if (!ok) {
     throw new Error(data?.error?.message || `Gemini failed: ${raw.slice(0, 200)}`);
@@ -3110,7 +3114,14 @@ function waMatchDoctorInList(docs, rawDoctor) {
   }) || null;
 }
 
+function waCanonicalAppScopeKey(scopeKey) {
+  const m = String(scopeKey || "").match(/^ميكانيكا__(third|fourth)_(production|power|mechatronics)__(term[12])$/i);
+  if (m) return `ميكانيكا__${m[1].toLowerCase()}__${m[3].toLowerCase()}`;
+  return String(scopeKey || "");
+}
+
 async function waStoreFileToDriveAndRtdb({ scopeKey, subjectName, doctorName, folderName: explicitFolderName, sectionKind, canonicalName: explicitCanonicalName, description, originalName, ext, bytes, mimeType, waId, db }, env) {
+  scopeKey = waCanonicalAppScopeKey(scopeKey);
   const rtdb = await getDatabase(scopeKey, env);
   if (!rtdb.database || typeof rtdb.database !== "object") rtdb.database = {};
   const chosenSubject = subjectName;
@@ -3782,7 +3793,7 @@ async function waPrepareUploadConfirmation({ waId, bindings, scopeKey, mediaId, 
   const allowedScopes = isGeneral ? allScopes : Array.from(new Set(bindings.map((b) => b.scope_key).filter(Boolean)));
   let targetScope = preResolved?.scopeKey || (allowedScopes.includes(scopeKey) ? scopeKey : allowedScopes[0]);
 
-  const initialRtdb = await getDatabase(targetScope, env);
+  const { effectiveScope: initEffScope, rtdb: initialRtdb } = await waGetLiveDatabase(targetScope, env);
   const initialTree = waBuildScopeTree(initialRtdb);
   const scopeDisplayList = allowedScopes.map((s) => ({ key: s, name: waScopeArabicName(s) }));
 
@@ -3792,6 +3803,8 @@ async function waPrepareUploadConfirmation({ waId, bindings, scopeKey, mediaId, 
     subject: preResolved.subjectName || null,
     doctor: preResolved.doctorName || null,
     section: preResolved.folderName || null,
+    namingMode: "none",
+    customName: null,
     fileNumber: null,
     isResults: false,
   } : null;
@@ -3800,7 +3813,7 @@ async function waPrepareUploadConfirmation({ waId, bindings, scopeKey, mediaId, 
     const aiParsed = await waCallGemini(
       [
         {
-          text: `Resolve the upload placement inside the app tree: scope > subject > doctor > section > file.
+          text: `Resolve the upload placement AND file naming intent inside the app tree: scope > subject > doctor > section > file.
 Allowed scopes for this admin: ${JSON.stringify(scopeDisplayList)}.
 Active scope (${waScopeArabicName(targetScope)}) real tree { subject: { doctor: [sections] } }: ${JSON.stringify(initialTree)}.
 User description: "${description}"
@@ -3808,10 +3821,15 @@ Original filename: "${originalName}"
 
 Rules:
 - NEVER invent a subject, doctor, or section not present in the real tree.
-- If user asks to place a file outside this tree (e.g. loose next to folders, or create a subject/structure not in the tree), set outOfTree=true.
-- Extract requestedScope (key from Allowed scopes, or any scope name if user named one outside Allowed scopes), subject, doctor, section, fileNumber (integer if user stated a number like الأولى->1, التالتة->3, رقم 6->6, else null), and isResults (boolean).
+- ONLY set outOfTree=true if the user EXPLICITLY asks to place a file loose outside folders or create a brand-new subject/doctor/section. If the user names a subject, doctor, or section using Arabic/English synonyms or typos (e.g. "محاضرات" for "Lectures", "شيتات" for "Sheets", "محي" for "د/محمد محي"), map it to the closest matching entry in the tree and set outOfTree=false.
+- Extract requestedScope (key from Allowed scopes, or any scope name if user named one outside Allowed scopes), subject, doctor, section, isResults (boolean).
+- Naming intent (semantic, tolerate typos):
+  * "original": user asked to keep original filename (e.g. "ارفعها بنفس اسم الملف", "بنفس الاسم", "نفس اسم الفايل")
+  * "custom": user gave an explicit custom name (e.g. "ارفعها بالاسم ده: ملخص الميد", "سميها مراجعة") -> put clean name in customName
+  * "numbered": user stated a number (e.g. "المحاضرة الأولى"->1, "التالتة"->3, "رقم 6"->6, "شيت 2"->2) -> put integer in fileNumber
+  * "none": user gave NO usable name or number (do NOT invent a number!)
 Return ONLY valid JSON:
-{"outOfTree": boolean, "requestedScope": string|null, "subject": string|null, "doctor": string|null, "section": string|null, "fileNumber": number|null, "isResults": boolean}`,
+{"outOfTree": boolean, "requestedScope": string|null, "subject": string|null, "doctor": string|null, "section": string|null, "namingMode": "original"|"custom"|"numbered"|"none", "customName": string|null, "fileNumber": number|null, "isResults": boolean}`,
         },
       ],
       env,
@@ -3825,31 +3843,38 @@ Return ONLY valid JSON:
       section: preResolved?.folderName || aiParsed?.section || null,
     };
   } else {
-    // Only extract fileNumber / isResults from description when tree levels are already settled
     const numOnly = await waCallGemini(
-      [{ text: `From this file description "${description}", extract fileNumber (integer if user stated a number like الأولى->1, رقم 6->6, else null) and isResults (boolean). Return ONLY JSON: {"fileNumber": number|null, "isResults": boolean}` }],
+      [{ text: `From this upload description "${description}" (original filename: "${originalName}"), extract naming intent semantically (tolerate typos):
+- "original": keep original filename ("بنفس اسم الملف" / "نفس الاسم")
+- "custom": explicit custom name ("بالاسم ده: ..." / "سميها ...") -> put in customName
+- "numbered": stated lecture/sheet/section number -> integer in fileNumber
+- "none": no usable name/number given (never invent one!)
+Also extract isResults (boolean). Return ONLY JSON: {"namingMode": "original"|"custom"|"numbered"|"none", "customName": string|null, "fileNumber": number|null, "isResults": boolean}` }],
       env,
       true
     ).catch(() => ({}));
+    parsed.namingMode = numOnly?.namingMode || "none";
+    parsed.customName = numOnly?.customName || null;
     parsed.fileNumber = numOnly?.fileNumber || null;
     parsed.isResults = Boolean(numOnly?.isResults);
   }
 
-  // Check requestedScope against allowedScopes
+  // Check requestedScope against allowedScopes (normalize canonical app scope keys too)
   if (parsed?.requestedScope) {
     const matchedInAll = allScopes.find((s) => s.toLowerCase() === String(parsed.requestedScope).toLowerCase());
-    if (matchedInAll && !allowedScopes.includes(matchedInAll)) {
+    const allowedCanon = allowedScopes.map(waCanonicalAppScopeKey);
+    if (matchedInAll && !allowedScopes.includes(matchedInAll) && !allowedCanon.includes(waCanonicalAppScopeKey(matchedInAll))) {
       await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
       if (trace) trace.push({ waId, status: "binding_refused", reason: "scope_mismatch" });
       await waSendReply(waId, `معلش، صلاحيتك مقتصرة على: ${waFormatRolesList(bindings)} بس. مقدرش أرفع في ${waScopeArabicName(matchedInAll)}.`, env);
       return;
     }
-    if (matchedInAll && allowedScopes.includes(matchedInAll)) {
+    if (matchedInAll) {
       targetScope = matchedInAll;
     }
   }
 
-  const rtdb = targetScope === scopeKey ? initialRtdb : await getDatabase(targetScope, env);
+  const { effectiveScope: writeScopeKey, rtdb } = await waGetLiveDatabase(targetScope, env);
   await waSetCurrentScope(db, waId, targetScope);
   const tree = waBuildScopeTree(rtdb);
   const { subjects: allowedSubs, allDoctorsForSubject } = waComputeAllowedForScope(bindings, targetScope, tree);
@@ -3930,8 +3955,28 @@ Return ONLY valid JSON:
   const sectionKind = parsed?.isResults ? "results" : waGuessSectionKind(chosenSectionFolder);
   const cleanExt = ext || waGetExtension(originalName, mimeType);
   const statedNum = parsed?.fileNumber && Number(parsed.fileNumber) > 0 ? Math.floor(Number(parsed.fileNumber)) : null;
-  const numToUse = statedNum || waCountAndNextNumberForDoctor(rtdb.database, chosenSubject, chosenDoctor, chosenSectionFolder, sectionKind);
-  const canonicalName = waCanonicalFileName(sectionKind, numToUse, cleanExt, description);
+  let canonicalName = "";
+  if (parsed?.namingMode === "original" && originalName) {
+    const safeOrig = String(originalName).replace(/[\\/:*?"<>|]/g, "_").trim();
+    canonicalName = /\.[A-Za-z0-9]{1,8}$/.test(safeOrig) ? safeOrig : `${safeOrig}.${cleanExt}`;
+  } else if (parsed?.namingMode === "custom" && parsed?.customName) {
+    const safeCustom = String(parsed.customName).replace(/[\\/:*?"<>|]/g, "_").trim();
+    canonicalName = /\.[A-Za-z0-9]{1,8}$/.test(safeCustom) ? safeCustom : `${safeCustom}.${cleanExt}`;
+  } else if (statedNum) {
+    canonicalName = waCanonicalFileName(sectionKind, statedNum, cleanExt, description);
+  } else if (parsed?.isResults && /ميد|midterm|فاينل|final/i.test(description)) {
+    const nextResNum = waCountAndNextNumberForDoctor(rtdb.database, chosenSubject, chosenDoctor, chosenSectionFolder, "results");
+    canonicalName = waCanonicalFileName("results", nextResNum, cleanExt, description);
+  } else {
+    // Never silently invent a name — ask once for a usable file name
+    await db
+      .prepare(`INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at) VALUES(?, 'drill_down', ?, ?) ON CONFLICT(wa_id) DO UPDATE SET action='drill_down', payload_json=excluded.payload_json, created_at=excluded.created_at`)
+      .bind(waId, JSON.stringify({ step: "await_description", state: { scopeKey: writeScopeKey, subjectName: chosenSubject, doctorName: chosenDoctor, folderName: chosenSectionFolder }, choices: {} }), Date.now())
+      .run();
+    if (trace) trace.push({ waId, status: "asked_filename", scopeKey: writeScopeKey, subjectName: chosenSubject });
+    await waSendReply(waId, "تحب أرفع الملف بأي اسم؟ (قولي مثلاً: بنفس اسم الملف، أو اكتب الاسم، أو رقم المحاضرة/الشيت).", env);
+    return;
+  }
 
   await waStageUploadConfirm({
     waId,
@@ -3939,7 +3984,7 @@ Return ONLY valid JSON:
     mimeType,
     originalName,
     ext: cleanExt,
-    scopeKey: targetScope,
+    scopeKey: writeScopeKey,
     subjectName: chosenSubject,
     doctorName: chosenDoctor,
     folderName: chosenSectionFolder,
@@ -3980,7 +4025,7 @@ async function waHandleQueryUsers(scopeKey, allScopes, env) {
 }
 
 async function waHandleQueryFiles(scopeKey, limitN, env) {
-  const rtdb = await getDatabase(scopeKey, env);
+  const { rtdb } = await waGetLiveDatabase(scopeKey, env);
   const sName = waScopeArabicName(scopeKey);
   const items = [];
   const walk = (nodes, pathParts) => {
@@ -4004,18 +4049,16 @@ async function waHandleQueryFiles(scopeKey, limitN, env) {
 }
 
 async function waGetLiveDatabase(scopeKey, env) {
-  const rtdb = await getDatabase(scopeKey, env);
-  if (rtdb && rtdb.database && Object.keys(rtdb.database).length > 0) {
-    return { effectiveScope: scopeKey, rtdb };
-  }
-  const m = String(scopeKey || "").match(/^ميكانيكا__(third|fourth)_production__(term[12])$/i);
-  if (m) {
-    const baseKey = `ميكانيكا__${m[1]}__${m[2]}`;
-    const baseRtdb = await getDatabase(baseKey, env);
-    if (baseRtdb && baseRtdb.database && Object.keys(baseRtdb.database).length > 0) {
-      return { effectiveScope: baseKey, rtdb: baseRtdb };
+  const canonical = waCanonicalAppScopeKey(scopeKey);
+  if (canonical !== scopeKey) {
+    const exactRtdb = await getDatabase(scopeKey, env);
+    if (exactRtdb && exactRtdb.database && Object.keys(exactRtdb.database).length > 0) {
+      return { effectiveScope: scopeKey, rtdb: exactRtdb };
     }
+    const canonRtdb = await getDatabase(canonical, env);
+    return { effectiveScope: canonical, rtdb: canonRtdb };
   }
+  const rtdb = await getDatabase(scopeKey, env);
   return { effectiveScope: scopeKey, rtdb };
 }
 
@@ -4503,15 +4546,29 @@ Return ONLY valid JSON:
             continue;
           }
 
-          // Resolve scope if specified
+          // Resolve scope if specified (enforce role boundary for non-general admins)
           let targetScope = activeScope;
           if (intent?.scope && intent.scope !== "ALL") {
             const matched = allScopes.find((s) => s.toLowerCase() === String(intent.scope).toLowerCase());
             if (matched) {
-              targetScope = matched;
-              if (binding.role === "general_admin") {
-                await db.prepare("UPDATE wa_bindings SET pending_scope_key=?, updated_at=? WHERE wa_id=?").bind(matched, Date.now(), waId).run().catch(() => {});
+              const allowedCanon = allowedScopes.map(waCanonicalAppScopeKey);
+              if (!isGeneral && !allowedScopes.includes(matched) && !allowedCanon.includes(waCanonicalAppScopeKey(matched))) {
+                if (trace) trace.push({ waId, status: "binding_refused", reason: "scope_mismatch", requested: matched });
+                await waSendReply(waId, `معلش، صلاحيتك مقتصرة على: ${waFormatRolesList(bindings)} بس. مقدرش أنفذ طلب بره قسمك.`, env);
+                continue;
               }
+              targetScope = matched;
+            }
+          }
+          if (!isGeneral && intent?.subject && !["admin_add", "admin_remove"].includes(action)) {
+            const checkRtdb = targetScope === activeScope ? rtdbCur : (await waGetLiveDatabase(targetScope, env)).rtdb;
+            const checkTree = waBuildScopeTree(checkRtdb);
+            const { subjects: allowedSubs } = waComputeAllowedForScope(bindings, targetScope, checkTree);
+            const reqSub = Object.keys(checkTree).find((s) => waNormAr(s) === waNormAr(intent.subject) || waNormAr(s).includes(waNormAr(intent.subject)));
+            if (reqSub && !allowedSubs.includes(reqSub)) {
+              if (trace) trace.push({ waId, status: "binding_refused", reason: "subject_mismatch", requested: reqSub });
+              await waSendReply(waId, `معلش، صلاحيتك مقتصرة على: ${waFormatRolesList(bindings)} بس. مقدرش أنفذ طلب في مادة ${reqSub}.`, env);
+              continue;
             }
           }
 
@@ -4767,7 +4824,9 @@ Return ONLY valid JSON:
             const namedScopes = Array.isArray(intent?.scopes)
               ? intent.scopes.map((s) => allScopes.find((a) => a.toLowerCase() === String(s).toLowerCase())).filter(Boolean)
               : [];
-            const targetScopes = isAll ? allScopes : (namedScopes.length > 0 ? namedScopes : [targetScope]);
+            const targetScopes = isAll
+              ? (isGeneral ? allScopes : allowedScopes)
+              : (namedScopes.length > 0 ? namedScopes.filter((s) => isGeneral || allowedScopes.includes(s)) : [targetScope]);
             await db
               .prepare(
                 `INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at)
