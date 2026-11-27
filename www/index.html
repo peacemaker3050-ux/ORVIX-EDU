@@ -6731,6 +6731,17 @@
                 </div>
             </div>
 
+            <div style="margin-bottom: 16px;">
+                <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary, #93c5fd); margin-bottom: 8px;">Offline Downloads (Downloads/UniBot)</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#111a2e;border:1px solid rgba(148,163,184,0.14);padding:10px 12px;border-radius:10px;">
+                    <span id="settings-dl-summary" style="font-size:12px;color:#cbd5e1;">0 files • 0 MB</span>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" onclick="window.closeOrvixSettings(); window.openOfflineFilesModal();" style="background:rgba(59,130,246,0.18);border:1px solid rgba(59,130,246,0.35);color:#93c5fd;font-size:11.5px;font-weight:700;padding:6px 10px;border-radius:8px;cursor:pointer;">Manage</button>
+                        <button type="button" onclick="window.clearAllOfflineFiles(true)" style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.32);color:#fca5a5;font-size:11.5px;font-weight:700;padding:6px 10px;border-radius:8px;cursor:pointer;">Clear Downloads</button>
+                    </div>
+                </div>
+            </div>
+
             <button class="btn-save" onclick="window.applySettingsFromUI()" style="margin: 0; padding: 12px; border-radius: 12px; font-weight: 800;" data-i18n="settings_save">
                 Save Changes
             </button>
@@ -6747,8 +6758,8 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid rgba(148,163,184,0.14); padding-bottom: 10px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <div>
-                        <h3 style="margin: 0; color: #f8fafc; font-size: 16px; font-weight: 800;">Offline Files</h3>
-                        <div style="font-size: 11px; color: #4ade80;">100% available without internet</div>
+                        <h3 style="margin: 0; color: #f8fafc; font-size: 16px; font-weight: 800;">Downloads (UniBot)</h3>
+                        <div style="font-size: 11px; color: #4ade80;">Saved in Downloads/UniBot • Available offline</div>
                     </div>
                 </div>
                 <span onclick="window.closeOfflineFilesModal()" style="font-size: 22px; cursor: pointer; color: #94a3b8; padding: 4px;">×</span>
@@ -6756,8 +6767,8 @@
 
             <!-- Stats Bar -->
             <div style="display: flex; justify-content: space-between; align-items: center; background: #111a2e; border: 1px solid rgba(34,197,94,0.25); padding: 10px 12px; border-radius: 12px; margin-bottom: 12px; font-size: 12px;">
-                <span id="offline-files-count" style="color: #86efac; font-weight: 700;">0 ملفات محملة</span>
-                <button onclick="window.clearAllOfflineFiles()" style="background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 8px; cursor: pointer;">حذف كل الملفات</button>
+                <span id="offline-files-count" style="color: #86efac; font-weight: 700;">0 files</span>
+                <button onclick="window.clearAllOfflineFiles()" style="background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 8px; cursor: pointer;">Clear Downloads</button>
             </div>
 
             <!-- List Container -->
@@ -8655,6 +8666,7 @@
             document.getElementById('set-dl-video').checked = window.orvixSettings.downloadVideos;
             document.getElementById('set-dl-audio').checked = window.orvixSettings.downloadAudios;
             document.getElementById('set-dl-image').checked = window.orvixSettings.downloadImages;
+            if (typeof window.refreshSettingsDownloadSummary === 'function') window.refreshSettingsDownloadSummary();
 
             modal.style.display = 'flex';
         };
@@ -9500,7 +9512,26 @@
 
                     const card = document.createElement('div');
                     card.className = 'home-file-card';
-                    card.onclick = () => handleFileClick(item);
+                    card.style.cssText = 'user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;';
+                    let lpTimer = null;
+                    let lpFired = false;
+                    card.onclick = () => { if (lpFired) { lpFired = false; return; } handleFileClick(item); };
+                    if (!isNotif && item.link && item.link !== '#') {
+                        card.addEventListener('touchstart', () => {
+                            lpFired = false;
+                            lpTimer = setTimeout(() => {
+                                lpFired = true;
+                                if (typeof window.shareOrvixFile === 'function') window.shareOrvixFile(item);
+                            }, 520);
+                        }, { passive: true });
+                        const cancelLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
+                        card.addEventListener('touchend', cancelLp, { passive: true });
+                        card.addEventListener('touchmove', cancelLp, { passive: true });
+                        card.addEventListener('contextmenu', (e) => {
+                            e.preventDefault();
+                            if (typeof window.shareOrvixFile === 'function') window.shareOrvixFile(item);
+                        });
+                    }
 
                     const dotClass = isCached ? 'offline' : '';
 
@@ -9585,55 +9616,87 @@
                 }
                 return url;
             },
+            async syncFromSharedDownloads() {
+                const storage = window.Capacitor?.Plugins?.UniBotStorage;
+                if (!storage) return this.getRegistry();
+                try {
+                    const res = await storage.listDownloads();
+                    const files = Array.isArray(res?.files) ? res.files : [];
+                    const prev = this.getRegistry();
+                    const byName = new Map(prev.map(r => [this.cleanName(r.name), r]));
+                    const merged = files.map(f => {
+                        const old = byName.get(this.cleanName(f.name)) || prev.find(r => r.name === f.name);
+                        return {
+                            id: old?.id || f.name,
+                            driveId: old?.driveId || null,
+                            url: old?.url || '',
+                            name: old?.name || f.name,
+                            diskName: f.name,
+                            uri: f.uri,
+                            size: Number(f.size || 0),
+                            date: Number(f.dateModified || old?.date || Date.now()),
+                            type: old?.type || 'file',
+                            storage: 'shared'
+                        };
+                    });
+                    this.saveRegistry(merged);
+                    return merged;
+                } catch (e) {
+                    return this.getRegistry();
+                }
+            },
             async getLocalRecord(url, fileName) {
-                const reg = this.getRegistry();
+                const reg = await this.syncFromSharedDownloads();
                 const driveId = this.extractDriveId(url);
-                const found = reg.find(r => (driveId && r.driveId === driveId) || (fileName && r.name === fileName));
-                if (!found) return null;
+                const cleanTarget = this.cleanName(fileName);
+                const found = reg.find(r =>
+                    (driveId && r.driveId === driveId) ||
+                    (fileName && (r.name === fileName || r.diskName === fileName || this.cleanName(r.name) === cleanTarget))
+                );
+                if (found && found.storage === 'shared' && found.uri) return found;
 
                 const fs = window.Capacitor?.Plugins?.Filesystem;
-                if (fs && found.relPath) {
+                if (found && fs && found.relPath) {
                     try {
                         const st = await fs.stat({ path: found.relPath, directory: 'DATA' });
-                        if (st && typeof st.size === 'number' && st.size === 0) {
-                            throw new Error('Empty cached file');
-                        }
+                        if (st && typeof st.size === 'number' && st.size === 0) throw new Error('Empty cached file');
                         if (!found.webviewUrl || !found.nativeUri) {
-                            try {
-                                const uriRes = await fs.getUri({ path: found.relPath, directory: 'DATA' });
-                                found.nativeUri = uriRes.uri;
-                                found.webviewUrl = window.Capacitor.convertFileSrc(uriRes.uri);
-                            } catch (e) {}
+                            const uriRes = await fs.getUri({ path: found.relPath, directory: 'DATA' });
+                            found.nativeUri = uriRes.uri;
+                            found.webviewUrl = window.Capacitor.convertFileSrc(uriRes.uri);
                         }
                         return found;
                     } catch (e) {
-                        const cleaned = reg.filter(r => r.name !== found.name);
-                        this.saveRegistry(cleaned);
+                        this.saveRegistry(reg.filter(r => r.name !== found.name));
                         return null;
                     }
                 }
-                return found;
+                return found || null;
             },
             async readLocalAsUint8Array(record) {
+                const storage = window.Capacitor?.Plugins?.UniBotStorage;
+                if (storage && record && (record.storage === 'shared' || record.uri)) {
+                    const res = await storage.readDownloadBase64({ uri: record.uri || null, name: record.diskName || record.name });
+                    const binStr = atob(res.data);
+                    const bytes = new Uint8Array(binStr.length);
+                    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+                    return bytes;
+                }
                 if (record && record.webviewUrl) {
                     try {
                         const resp = await fetch(record.webviewUrl);
-                        if (resp.ok) {
-                            const buf = await resp.arrayBuffer();
-                            return new Uint8Array(buf);
-                        }
+                        if (resp.ok) return new Uint8Array(await resp.arrayBuffer());
                     } catch (e) {}
                 }
                 const fs = window.Capacitor?.Plugins?.Filesystem;
                 if (fs && record && record.relPath) {
                     const res = await fs.readFile({ path: record.relPath, directory: 'DATA' });
                     const binStr = atob(res.data);
-                    const len = binStr.length;
-                    const bytes = new Uint8Array(len);
-                    for (let i = 0; i < len; i++) bytes[i] = binStr.charCodeAt(i);
+                    const bytes = new Uint8Array(binStr.length);
+                    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
                     return bytes;
                 }
-                throw new Error('تعذر قراءة الملف المحلي');
+                throw new Error('Could not read local file');
             },
             async downloadFile(url, fileName, type, silent = false) {
                 const fs = window.Capacitor?.Plugins?.Filesystem;
@@ -9694,23 +9757,41 @@
                         }
                     }
 
-                    const uriRes = await fs.getUri({ path: relPath, directory: 'DATA' });
-                    const nativeUri = uriRes.uri;
-                    const webviewUrl = window.Capacitor.convertFileSrc(nativeUri);
+                    const storage = window.Capacitor?.Plugins?.UniBotStorage;
+                    const diskName = this.cleanName(fileName || 'downloaded_file');
+                    let record;
+                    if (storage) {
+                        const saved = await storage.saveFromAppFile({ relPath, fileName: diskName });
+                        record = {
+                            id: driveId || diskName,
+                            driveId: driveId || null,
+                            url: url || '',
+                            name: fileName || diskName,
+                            diskName: saved.name || diskName,
+                            uri: saved.uri,
+                            size: Number(saved.size || 0),
+                            date: Number(saved.dateModified || Date.now()),
+                            type: type || 'file',
+                            storage: 'shared'
+                        };
+                    } else {
+                        const uriRes = await fs.getUri({ path: relPath, directory: 'DATA' });
+                        const nativeUri = uriRes.uri;
+                        const webviewUrl = window.Capacitor.convertFileSrc(nativeUri);
+                        record = {
+                            id: driveId || safeName,
+                            driveId: driveId || null,
+                            url: url || '',
+                            name: fileName || safeName,
+                            relPath: relPath,
+                            nativeUri: nativeUri,
+                            webviewUrl: webviewUrl,
+                            date: Date.now(),
+                            type: type || 'file'
+                        };
+                    }
 
-                    const record = {
-                        id: driveId || safeName,
-                        driveId: driveId || null,
-                        url: url || '',
-                        name: fileName || safeName,
-                        relPath: relPath,
-                        nativeUri: nativeUri,
-                        webviewUrl: webviewUrl,
-                        date: Date.now(),
-                        type: type || 'file'
-                    };
-
-                    const reg = this.getRegistry().filter(r => r.name !== record.name);
+                    const reg = this.getRegistry().filter(r => r.name !== record.name && r.diskName !== record.diskName);
                     reg.unshift(record);
                     this.saveRegistry(reg);
                     return record;
@@ -9788,17 +9869,46 @@
                 }
             },
             async deleteFile(name) {
+                const storage = window.Capacitor?.Plugins?.UniBotStorage;
                 const fs = window.Capacitor?.Plugins?.Filesystem;
                 const reg = this.getRegistry();
-                const item = reg.find(r => r.name === name);
+                const item = reg.find(r => r.name === name || r.diskName === name);
+                if (storage && item && (item.uri || item.diskName || item.name)) {
+                    try {
+                        await storage.deleteDownload({ uri: item.uri || null, name: item.diskName || item.name });
+                    } catch (e) {}
+                }
                 if (item && fs && item.relPath) {
                     try {
                         await fs.deleteFile({ path: item.relPath, directory: 'DATA' });
                     } catch (e) {}
                 }
-                const filtered = reg.filter(r => r.name !== name);
+                const filtered = reg.filter(r => r.name !== name && r.diskName !== name);
                 this.saveRegistry(filtered);
-                showToast("🗑️ تم حذف الملف من ذاكرة الجهاز", "info");
+                showToast("🗑️ Removed from Downloads/UniBot", "info");
+            }
+        };
+
+        window.shareOrvixFile = async function(item) {
+            if (!item || !item.link || item.link === '#') return;
+            const storage = window.Capacitor?.Plugins?.UniBotStorage;
+            if (!storage) {
+                showToast("File sharing is available on Android", "info");
+                return;
+            }
+            try {
+                let rec = await window.OrvixOfflineManager.getLocalRecord(item.link, item.name);
+                if (!rec) {
+                    showToast("Preparing file to share...", "info");
+                    rec = await window.OrvixOfflineManager.downloadFile(item.link, item.name, item.type || 'file', false);
+                }
+                if (!rec || !rec.uri) {
+                    showToast("Could not prepare file for sharing", "error");
+                    return;
+                }
+                await storage.shareFile({ uri: rec.uri, name: rec.diskName || rec.name });
+            } catch (e) {
+                showToast("Share failed: " + (e.message || 'error'), "error");
             }
         };
 
@@ -10316,20 +10426,22 @@
             }
         };
 
-        window.openOfflineFilesModal = function() {
+        window.openOfflineFilesModal = async function() {
             const modal = document.getElementById('orvix-offline-files-modal');
             const listEl = document.getElementById('offline-files-list');
             const countEl = document.getElementById('offline-files-count');
             if (!modal || !listEl) return;
 
-            const reg = window.OrvixOfflineManager.getRegistry();
-            if (countEl) countEl.textContent = `${reg.length} ملفات محملة أوفلاين`;
+            const reg = await window.OrvixOfflineManager.syncFromSharedDownloads();
+            const totalBytes = reg.reduce((s, r) => s + Number(r.size || 0), 0);
+            const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+            if (countEl) countEl.textContent = `${reg.length} file(s) • ${mb} MB`;
 
             if (reg.length === 0) {
                 listEl.innerHTML = `
                     <div style="text-align:center; padding:40px 10px; color:#64748b; font-size:13px;">
                         <div style="font-size:36px; margin-bottom:10px;">📭</div>
-                        لا توجد ملفات محملة حالياً.<br>اضغط على أي ملف في المحاضرات لتحميله والاحتفاظ به أوفلاين.
+                        No files in Downloads/UniBot yet.<br>Open any lecture file to save it offline.
                     </div>
                 `;
             } else {
@@ -10344,14 +10456,15 @@
                         window.closeOfflineFilesModal();
                         window.orvixOpenMedia(item.url || '', item.name, item.type || 'file');
                     };
+                    const szText = item.size ? ` • ${(item.size / 1024).toFixed(1)} KB` : '';
                     info.innerHTML = `
                         <div style="color:#fff; font-weight:700; font-size:13px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${getHomeFileIcon(item.name)} ${escapeHtmlText(item.name)}</div>
-                        <div style="color:#4ade80; font-size:11px; margin-top:2px;">✓ متاح أوفلاين • ${new Date(item.date).toLocaleDateString('ar-EG')}</div>
+                        <div style="color:#4ade80; font-size:11px; margin-top:2px;">✓ Downloads/UniBot${szText}</div>
                     `;
 
                     const delBtn = document.createElement('button');
                     delBtn.style.cssText = 'background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.3); color:#fca5a5; font-size:12px; padding:6px 10px; border-radius:8px; cursor:pointer;';
-                    delBtn.textContent = '🗑️';
+                    delBtn.textContent = 'Delete';
                     delBtn.onclick = async () => {
                         await window.OrvixOfflineManager.deleteFile(item.name);
                         window.openOfflineFilesModal();
@@ -10371,13 +10484,28 @@
             if (modal) modal.style.display = 'none';
         };
 
-        window.clearAllOfflineFiles = async function() {
-            if (!confirm("هل أنت متأكد من حذف جميع الملفات المحملة من ذاكرة الهاتف؟")) return;
+        window.clearAllOfflineFiles = async function(fromSettings = false) {
+            if (!confirm("Delete all files from Downloads/UniBot?")) return;
+            const storage = window.Capacitor?.Plugins?.UniBotStorage;
+            if (storage) {
+                try { await storage.clearDownloads(); } catch (e) {}
+            }
             const reg = window.OrvixOfflineManager.getRegistry();
             for (const r of reg) {
                 await window.OrvixOfflineManager.deleteFile(r.name);
             }
-            window.openOfflineFilesModal();
+            window.OrvixOfflineManager.saveRegistry([]);
+            if (typeof window.refreshSettingsDownloadSummary === 'function') window.refreshSettingsDownloadSummary();
+            if (!fromSettings) window.openOfflineFilesModal();
+            else showToast("🗑️ Cleared Downloads/UniBot", "info");
+        };
+
+        window.refreshSettingsDownloadSummary = async function() {
+            const el = document.getElementById('settings-dl-summary');
+            if (!el) return;
+            const reg = await window.OrvixOfflineManager.syncFromSharedDownloads();
+            const mb = (reg.reduce((s, r) => s + Number(r.size || 0), 0) / (1024 * 1024)).toFixed(2);
+            el.textContent = `${reg.length} file(s) • ${mb} MB`;
         };
 
         window.updateOfflineBadgeCount = function() {

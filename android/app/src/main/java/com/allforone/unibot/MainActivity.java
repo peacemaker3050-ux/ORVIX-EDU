@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(UniBotStoragePlugin.class);
         super.onCreate(savedInstanceState);
 
         // Ensure modern edge-to-edge layout without double-insets
