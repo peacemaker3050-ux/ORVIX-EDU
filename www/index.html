@@ -11683,6 +11683,76 @@ window.enableNotifications = async function () {
             if (typeof window.loadAdminAuditLog === 'function' && currentAdminTab === 11) window.loadAdminAuditLog();
         };
 
+        function renderAdminDataView() {
+            const allowedSubjects = getAdminSubjects();
+            const isRestricted = Array.isArray(allowedSubjects);
+            const isTeacherLayout = isRestricted || isTeacherAccount();
+            const allSubs = Object.keys(database || {});
+            const visibleSubs = isRestricted ? allSubs.filter(s => allowedSubjects.includes(s)) : allSubs;
+
+            const tScopesWrap = document.getElementById('teacher-scopes-strip-wrap');
+            const tScopesStrip = document.getElementById('teacher-scopes-strip');
+            const docCol = document.getElementById('admin-doc-col');
+            const splitGrid = document.getElementById('admin-data-split-grid');
+            if (tScopesWrap) tScopesWrap.style.display = isTeacherLayout ? 'block' : 'none';
+            if (docCol) docCol.style.display = isTeacherLayout ? 'none' : '';
+            if (splitGrid) splitGrid.style.gridTemplateColumns = isTeacherLayout ? '1fr' : '';
+
+            if (isTeacherLayout && tScopesStrip) {
+                const curSk = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : '';
+                const scopesList = (window._teacherScopesCache && window._teacherScopesCache.length)
+                    ? window._teacherScopesCache
+                    : (curSk ? [{ scopeKey: curSk, displayName: typeof formatScopeDisplayName === 'function' ? formatScopeDisplayName(curSk) : curSk }] : []);
+                tScopesStrip.innerHTML = '';
+                if (!scopesList.length) {
+                    tScopesStrip.innerHTML = '<span style="font-size:12px;color:#94a3b8;padding:4px 8px;">No assigned scopes</span>';
+                } else {
+                    scopesList.forEach(sc => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'subject-pill-btn' + (curSk === sc.scopeKey ? ' active' : '');
+                        btn.textContent = sc.displayName;
+                        btn.onclick = () => window.teacherSelectScope(sc.scopeKey);
+                        tScopesStrip.appendChild(btn);
+                    });
+                }
+            }
+
+            if (adminNavStack.length > 0 && !visibleSubs.includes(adminNavStack[0])) {
+                adminNavStack = [];
+            }
+            if (adminNavStack.length === 0 && visibleSubs.length > 0) {
+                adminNavStack = [visibleSubs[0]];
+            }
+
+            let curSub = adminNavStack[0] || '';
+            let curDoc = adminNavStack[1] || '';
+            if (isTeacherLayout && curSub && !curDoc) {
+                const subDoctors = (database[curSub] && Array.isArray(database[curSub].doctors)) ? database[curSub].doctors : [];
+                if (subDoctors.length > 0) {
+                    curDoc = subDoctors[0];
+                    adminNavStack = [curSub, curDoc];
+                }
+            }
+            const folderStack = adminNavStack.slice(2);
+
+            // 1. Top Subject Strip
+            const stripEl = document.getElementById('admin-subjects-strip');
+            const addSubRow = document.getElementById('admin-add-subject-row');
+            if (addSubRow) addSubRow.style.display = isRestricted ? 'none' : 'flex';
+            if (stripEl) {
+                stripEl.innerHTML = '';
+                if (visibleSubs.length === 0) {
+                    stripEl.innerHTML = '<span style="font-size:12px;color:#94a3b8;padding:4px 8px;">No subjects available</span>';
+                } else {
+                    visibleSubs.forEach(sub => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'subject-pill-btn' + (curSub === sub ? ' active' : '');
+                        btn.dir = adminTextDir(sub);
+                        btn.textContent = sub;
+                        btn.onclick = () => window.adminSelectSubject(sub);
+                        if (!isRestricted) {
                             attachLongPress(btn, () => window.deleteAdminSubject(sub));
                         }
                         stripEl.appendChild(btn);
