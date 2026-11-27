@@ -2519,10 +2519,14 @@ async function ensureWaTables(db) {
       wa_id TEXT PRIMARY KEY,
       role TEXT NOT NULL,
       scope_key TEXT,
+      subject_name TEXT,
+      doctor_name TEXT,
       pending_scope_key TEXT,
       updated_at INTEGER NOT NULL
     )`
   ).run();
+  await db.prepare("ALTER TABLE wa_bindings ADD COLUMN subject_name TEXT").run().catch(() => {});
+  await db.prepare("ALTER TABLE wa_bindings ADD COLUMN doctor_name TEXT").run().catch(() => {});
   await db.prepare(
     `CREATE TABLE IF NOT EXISTS wa_pending_files (
       wa_id TEXT PRIMARY KEY,
@@ -2851,21 +2855,90 @@ function waCanonicalFileName(sectionKind, nextNum, ext, description) {
   return `${prefix} ${nextNum}.${ext}`;
 }
 
-async function waStoreFileToDriveAndRtdb({ scopeKey, subjectName, sectionKind, description, originalName, ext, bytes, mimeType, waId, db }, env) {
+function waBuildScopeTree(rtdb) {
+  const tree = {};
+  const dbObj = rtdb && rtdb.database && typeof rtdb.database === "object" ? rtdb.database : {};
+  for (const [subName, subVal] of Object.entries(dbObj)) {
+    if (!subVal || typeof subVal !== "object") continue;
+    const docs = Array.isArray(subVal.doctors) ? subVal.doctors : [];
+    const docMap = {};
+    for (const d of docs) {
+      const rootArr = Array.isArray(subVal[d]?.root) ? subVal[d].root : [];
+      docMap[d] = rootArr
+        .filter((n) => n && n.type === "folder" && n.name)
+        .map((n) => String(n.name));
+    }
+    tree[subName] = docMap;
+  }
+  return tree;
+}
+
+function waGuessSectionKind(folderName) {
+  const k = String(folderName || "").trim().toLowerCase();
+  if (/sheet|شيت|حل شيت/.test(k)) return "sheet";
+  if (/section|سكشن|سكاشن/.test(k)) return "section";
+  if (/result|درج|نتيج/.test(k)) return "results";
+  return "lecture";
+}
+
+function waCountAndNextNumberForDoctor(dbObj, subjectName, doctorName, folderName, sectionKind) {
+  const { prefix } = waSectionMeta(sectionKind);
+  let maxNum = 0;
+  let folderCount = 0;
+  const rootArr = dbObj?.[subjectName]?.[doctorName]?.root;
+  const prefixRe = new RegExp(`^${prefix}\\s+(\\d+)`, "i");
+  const walk = (nodes, inTarget) => {
+    if (!Array.isArray(nodes)) return;
+    for (const node of nodes) {
+      if (!node || typeof node !== "object") continue;
+      if (node.type === "folder") {
+        const isMatch = inTarget || String(node.name || "").trim().toLowerCase() === String(folderName || "").trim().toLowerCase();
+        walk(node.children || [], isMatch);
+      } else {
+        const nm = String(node.name || "").trim();
+        const m = nm.match(prefixRe);
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+        if (inTarget) folderCount++;
+      }
+    }
+  };
+  if (Array.isArray(rootArr)) walk(rootArr, false);
+  return Math.max(maxNum, folderCount) + 1;
+}
+
+function waNormAr(s) {
+  return String(s || "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .trim()
+    .toLowerCase();
+}
+
+function waMatchDoctorInList(docs, rawDoctor) {
+  const q = waNormAr(String(rawDoctor || "").replace(/^د\//, ""));
+  if (!q || !Array.isArray(docs)) return null;
+  const exact = docs.find((d) => waNormAr(String(d).replace(/^د\//, "")) === q);
+  if (exact) return exact;
+  return docs.find((d) => {
+    const dn = waNormAr(String(d).replace(/^د\//, ""));
+    return dn.includes(q) || q.includes(dn);
+  }) || null;
+}
+
+async function waStoreFileToDriveAndRtdb({ scopeKey, subjectName, doctorName, folderName: explicitFolderName, sectionKind, canonicalName: explicitCanonicalName, description, originalName, ext, bytes, mimeType, waId, db }, env) {
   const rtdb = await getDatabase(scopeKey, env);
   if (!rtdb.database || typeof rtdb.database !== "object") rtdb.database = {};
-  const dbSubjects = Object.keys(rtdb.database);
-  const chosenSubject = (subjectName && rtdb.database[subjectName]) ? subjectName : (dbSubjects[0] || "General");
-  if (!rtdb.database[chosenSubject]) rtdb.database[chosenSubject] = { doctors: ["Staff"], Staff: { root: [] } };
+  const chosenSubject = subjectName;
   const subObj = rtdb.database[chosenSubject];
-  if (!Array.isArray(subObj.doctors) || subObj.doctors.length === 0) subObj.doctors = ["Staff"];
-  const chosenDoctor = subObj.doctors[0];
-  if (!subObj[chosenDoctor] || typeof subObj[chosenDoctor] !== "object") subObj[chosenDoctor] = { root: [] };
+  if (!subObj || typeof subObj !== "object") throw new Error(`Subject not in tree: ${chosenSubject}`);
+  const chosenDoctor = doctorName;
+  if (!subObj[chosenDoctor] || typeof subObj[chosenDoctor] !== "object") throw new Error(`Doctor not in tree: ${chosenDoctor}`);
   if (!Array.isArray(subObj[chosenDoctor].root)) subObj[chosenDoctor].root = [];
 
-  const { folderName } = waSectionMeta(sectionKind);
-  const nextNum = waCountAndNextNumber(rtdb.database, chosenSubject, sectionKind);
-  const canonicalName = waCanonicalFileName(sectionKind, nextNum, ext, description);
+  const folderName = explicitFolderName || waSectionMeta(sectionKind).folderName;
+  const nextNum = waCountAndNextNumberForDoctor(rtdb.database, chosenSubject, chosenDoctor, folderName, sectionKind);
+  const canonicalName = explicitCanonicalName || waCanonicalFileName(sectionKind, nextNum, ext, description);
 
   const accessToken = await getDriveAccessToken(env);
   const scopeFolderName = await formatScopeDriveName(scopeKey, env);
@@ -2998,20 +3071,30 @@ async function waExecuteFileDelete(botFile, env, db, waId) {
   await waLogAudit(db, waId, "delete", `${botFile.scope_key}/${botFile.file_name}`, { driveId: botFile.drive_file_id });
 }
 
-async function waExecuteFileMove(botFile, targetScopeKey, targetSectionKind, env, db, waId) {
+async function waExecuteFileMove(botFile, targetScopeKey, targetSectionKind, env, db, waId, opts = {}) {
   const accessToken = await getDriveAccessToken(env);
   const newScopeName = await formatScopeDriveName(targetScopeKey, env);
   const rtdbTarget = await getDatabase(targetScopeKey, env);
   if (!rtdbTarget.database || typeof rtdbTarget.database !== "object") rtdbTarget.database = {};
   const targetSubjects = Object.keys(rtdbTarget.database);
-  const targetSubject = (rtdbTarget.database[botFile.subject_name]) ? botFile.subject_name : (targetSubjects[0] || botFile.subject_name || "General");
-  if (!rtdbTarget.database[targetSubject]) rtdbTarget.database[targetSubject] = { doctors: ["Staff"], Staff: { root: [] } };
+  const targetSubject = (opts.targetSubject && rtdbTarget.database[opts.targetSubject])
+    ? opts.targetSubject
+    : ((rtdbTarget.database[botFile.subject_name]) ? botFile.subject_name : (targetSubjects[0] || botFile.subject_name));
   const subObj = rtdbTarget.database[targetSubject];
-  const targetDoctor = (Array.isArray(subObj.doctors) && subObj.doctors[0]) || "Staff";
-  if (!subObj[targetDoctor]) subObj[targetDoctor] = { root: [] };
+  if (!subObj) throw new Error(`Target subject not found in tree: ${targetSubject}`);
+  if (!Array.isArray(subObj.doctors)) subObj.doctors = [];
+  const docs = subObj.doctors;
+  let targetDoctor = (opts.targetDoctor && subObj[opts.targetDoctor])
+    ? opts.targetDoctor
+    : (waMatchDoctorInList(docs, opts.targetDoctor) || (opts.targetDoctor && String(opts.targetDoctor).trim()) || (subObj[botFile.doctor_name] ? botFile.doctor_name : docs[0]));
+  if (!targetDoctor) throw new Error(`Target doctor not found in tree: ${opts.targetDoctor || targetDoctor}`);
+  if (!subObj[targetDoctor]) {
+    if (!docs.includes(targetDoctor)) docs.push(targetDoctor);
+    subObj[targetDoctor] = { root: [] };
+  }
   if (!Array.isArray(subObj[targetDoctor].root)) subObj[targetDoctor].root = [];
 
-  const { folderName: targetFolderName } = waSectionMeta(targetSectionKind);
+  const targetFolderName = opts.targetFolderName || waSectionMeta(targetSectionKind).folderName;
   let newParentId = env.DRIVE_FOLDER_ID || "1T0MwUb-dc3UN3hMjrio1GVT6lm1mQl4Q";
   newParentId = await getOrCreateDriveFolder(accessToken, "Scopes", newParentId);
   newParentId = await getOrCreateScopeDriveFolder(accessToken, targetScopeKey, newScopeName, newParentId);
@@ -3020,8 +3103,8 @@ async function waExecuteFileMove(botFile, targetScopeKey, targetSectionKind, env
   newParentId = await getOrCreateDriveFolder(accessToken, targetFolderName, newParentId);
 
   const ext = waGetExtension(botFile.file_name, "");
-  const nextNum = waCountAndNextNumber(rtdbTarget.database, targetSubject, targetSectionKind);
-  const newFileName = waCanonicalFileName(targetSectionKind, nextNum, ext, botFile.description);
+  const nextNum = waCountAndNextNumberForDoctor(rtdbTarget.database, targetSubject, targetDoctor, targetFolderName, targetSectionKind);
+  const newFileName = opts.newFileName || waCanonicalFileName(targetSectionKind, nextNum, ext, botFile.description);
 
   const removeQ = botFile.drive_parent_id ? `&removeParents=${encodeURIComponent(botFile.drive_parent_id)}` : "";
   await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(botFile.drive_file_id)}?addParents=${encodeURIComponent(newParentId)}${removeQ}`, {
@@ -3076,64 +3159,222 @@ async function waExecuteFileMove(botFile, targetScopeKey, targetSectionKind, env
   return { newFileName, newScopeName, targetSubject, targetFolderName };
 }
 
-async function waClassifyAndUpload({ waId, scopeKey, mediaId, mimeType, originalName, ext, description, env, db }) {
-  const rtdb = await getDatabase(scopeKey, env);
-  const subjects = Object.keys(rtdb.database || {});
-  let parsed = null;
-  try {
-    parsed = await waCallGemini(
-      [
-        {
-          text: `Classify this upload description for scope "${scopeKey}". Available subjects in this scope: ${JSON.stringify(subjects)}.
-Description: "${description}"
+function waBindingAllowedLabel(binding) {
+  const scopeLabel = binding.scope_key ? waScopeArabicName(binding.scope_key) : "جميع الأقسام";
+  if (binding.doctor_name && binding.subject_name) return `${scopeLabel} > ${binding.subject_name} > ${binding.doctor_name}`;
+  if (binding.subject_name) return `${scopeLabel} > ${binding.subject_name}`;
+  return scopeLabel;
+}
+
+function waMatchSectionInList(realSections, requested) {
+  if (!Array.isArray(realSections) || realSections.length === 0) return null;
+  const q = String(requested || "").trim().toLowerCase();
+  if (!q) return null;
+  const exact = realSections.find((s) => String(s).trim().toLowerCase() === q);
+  if (exact) return exact;
+  const aliases = [
+    ["lecture", "lectures", "محاضرة", "محاضرات", "المحاضرات"],
+    ["حل شيت", "حل شيتات", "solutions", "sheet solutions"],
+    ["sheet", "sheets", "شيت", "شيتات", "الشيتات"],
+    ["section", "sections", "سكشن", "سكاشن", "السكاشن"],
+    ["result", "results", "درجة", "درجات", "الدرجات", "نتيجة", "نتايج"],
+  ];
+  for (const grp of aliases) {
+    if (grp.some((a) => q.includes(a))) {
+      const hit = realSections.find((s) => grp.some((a) => String(s).trim().toLowerCase().includes(a)));
+      if (hit) return hit;
+    }
+  }
+  return realSections.find((s) => String(s).trim().toLowerCase().includes(q) || q.includes(String(s).trim().toLowerCase())) || null;
+}
+
+async function waPrepareUploadConfirmation({ waId, binding, scopeKey, mediaId, mimeType, originalName, ext, description, env, db, trace }) {
+  const allScopes = await getAllScopeKeys(env);
+  const isGeneral = binding.role === "general_admin";
+  let targetScope = isGeneral ? scopeKey : (binding.scope_key || scopeKey);
+
+  // Load initial tree so Gemini can resolve scope/subject/doctor/section from real data
+  const initialRtdb = await getDatabase(targetScope, env);
+  const initialTree = waBuildScopeTree(initialRtdb);
+  const scopeDisplayList = allScopes.map((s) => ({ key: s, name: waScopeArabicName(s) }));
+
+  const parsed = await waCallGemini(
+    [
+      {
+        text: `Resolve the exact upload placement inside the app tree: scope > subject > doctor > section > file.
+Sender role: ${binding.role}, boundScope: ${JSON.stringify(binding.scope_key || null)}, boundSubject: ${JSON.stringify(binding.subject_name || null)}, boundDoctor: ${JSON.stringify(binding.doctor_name || null)}.
+Available scopes: ${JSON.stringify(scopeDisplayList)}.
+Active scope (${waScopeArabicName(targetScope)}) real tree { subject: { doctor: [sections] } }: ${JSON.stringify(initialTree)}.
+User description: "${description}"
+Original filename: "${originalName}"
+
 Rules:
-- If description mentions درجات / نتيجة / results / ميد / فاينل in a grades context, section MUST be "results".
-- Otherwise choose "lecture", "sheet", or "section".
-- Set unclear=true only if you genuinely cannot tell the section (ask ONE short question in Egyptian Arabic, no emojis).
+- NEVER invent a subject, doctor, or section not present in the real tree.
+- If user asks to place a file outside this tree (e.g. loose next to folders, or create a structure not in the tree), set outOfTree=true.
+- Extract requestedScope (key from Available scopes if mentioned, else null), subject, doctor, section, fileNumber (integer if user stated a number like الأولى->1, التانية->2, التالتة->3, الثامنة->8, else null), and isResults (boolean).
 Return ONLY valid JSON:
-{"unclear": boolean, "question": string, "section": "lecture"|"sheet"|"section"|"results", "subject": string}`,
-        },
-      ],
-      env,
-      true
-    );
-  } catch (err) {
-    console.error("WA Gemini classify error:", err?.message || err);
-    await waSendReply(waId, "حصلت مشكلة بسيطة في تحليل الوصف، ممكن تبعتلي نوع الملف تاني (محاضرة ولا شيت ولا سكشن ولا درجات)؟", env);
-    return;
-  }
-
-  if (!parsed || parsed.unclear) {
-    const q = (parsed && parsed.question) ? parsed.question : "ممكن توضحلي الملف ده محاضرة ولا شيت ولا سكشن ولا درجات؟";
-    await waSendReply(waId, q, env);
-    return;
-  }
-
-  const sectionKind = ["lecture", "sheet", "section", "results"].includes(String(parsed.section || "").toLowerCase())
-    ? String(parsed.section).toLowerCase()
-    : "lecture";
-  const chosenSub = (parsed.subject && subjects.includes(parsed.subject)) ? parsed.subject : (subjects[0] || "General");
-
-  const { bytes, mimeType: realMime } = await waFetchMediaBytes(mediaId, env);
-  const stored = await waStoreFileToDriveAndRtdb(
-    {
-      scopeKey,
-      subjectName: chosenSub,
-      sectionKind,
-      description,
-      originalName,
-      ext: ext || waGetExtension(originalName, realMime || mimeType),
-      bytes,
-      mimeType: realMime || mimeType,
-      waId,
-      db,
-    },
-    env
+{"outOfTree": boolean, "requestedScope": string|null, "subject": string|null, "doctor": string|null, "section": string|null, "fileNumber": number|null, "isResults": boolean}`,
+      },
+    ],
+    env,
+    true
   );
+
+  // Check scope boundary for bound admins
+  if (!isGeneral && parsed?.requestedScope && parsed.requestedScope !== binding.scope_key) {
+    await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+    if (trace) trace.push({ waId, status: "binding_refused", reason: "scope_mismatch" });
+    await waSendReply(waId, `معلش، صلاحيتك مقتصرة على ${waBindingAllowedLabel(binding)} بس. مقدرش أرفع في قسم تاني.`, env);
+    return;
+  }
+
+  // If general admin named another scope, load THAT scope's real tree
+  let rtdb = initialRtdb;
+  let tree = initialTree;
+  if (isGeneral && parsed?.requestedScope) {
+    const matchedSk = allScopes.find((s) => s.toLowerCase() === String(parsed.requestedScope).toLowerCase());
+    if (matchedSk && matchedSk !== targetScope) {
+      targetScope = matchedSk;
+      rtdb = await getDatabase(targetScope, env);
+      tree = waBuildScopeTree(rtdb);
+    }
+  }
+
+  const subjects = Object.keys(tree);
+  // Check subject boundary for subject/doctor-bound admins BEFORE outOfTree check
+  let chosenSubject = null;
+  if (binding.subject_name) {
+    if (parsed?.subject) {
+      const reqSub = subjects.find((s) => s.toLowerCase() === String(parsed.subject).toLowerCase());
+      if (reqSub && reqSub !== binding.subject_name) {
+        await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+        if (trace) trace.push({ waId, status: "binding_refused", reason: "subject_mismatch" });
+        await waSendReply(waId, `معلش، صلاحيتك مقتصرة على ${waBindingAllowedLabel(binding)} بس. مقدرش أرفع في مادة ${reqSub}.`, env);
+        return;
+      }
+      if (!reqSub && String(parsed.subject).trim().toLowerCase() !== binding.subject_name.toLowerCase()) {
+        await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+        if (trace) trace.push({ waId, status: "binding_refused", reason: "subject_mismatch" });
+        await waSendReply(waId, `معلش، صلاحيتك مقتصرة على ${waBindingAllowedLabel(binding)} بس.`, env);
+        return;
+      }
+    }
+    chosenSubject = subjects.find((s) => s.toLowerCase() === binding.subject_name.toLowerCase()) || binding.subject_name;
+  }
+
+  if (parsed?.outOfTree) {
+    await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+    if (trace) trace.push({ waId, status: "out_of_tree_refused" });
+    await waSendReply(waId, "التعديل ده مش متاح من واتساب — التغييرات اللي بره هيكل المواد والدكاترة بتتعمل يدوي من التطبيق.", env);
+    return;
+  }
+
+  if (!chosenSubject) {
+    if (parsed?.subject) {
+      chosenSubject = subjects.find((s) => s.toLowerCase() === String(parsed.subject).trim().toLowerCase())
+        || subjects.find((s) => s.toLowerCase().includes(String(parsed.subject).trim().toLowerCase()) || String(parsed.subject).trim().toLowerCase().includes(s.toLowerCase()))
+        || null;
+    }
+    if (!chosenSubject) {
+      if (trace) trace.push({ waId, status: "clarify_missing", missing: "subject" });
+      await waSendReply(waId, `تقصد أي مادة في ${waScopeArabicName(targetScope)}؟ (${subjects.join("، ")})`, env);
+      return;
+    }
+  }
+
+  const docs = Object.keys(tree[chosenSubject] || {});
+  if (docs.length === 0) {
+    await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+    await waSendReply(waId, "مفيش دكاترة مضافة للمادة دي لسه — أضف الدكتور والأقسام من التطبيق الأول.", env);
+    return;
+  }
+
+  // Check doctor boundary
+  let chosenDoctor = null;
+  if (binding.doctor_name) {
+    if (parsed?.doctor) {
+      const reqDoc = waMatchDoctorInList(docs, parsed.doctor);
+      if (reqDoc && reqDoc !== binding.doctor_name) {
+        await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+        if (trace) trace.push({ waId, status: "binding_refused", reason: "doctor_mismatch" });
+        await waSendReply(waId, `معلش، صلاحيتك مقتصرة على ${waBindingAllowedLabel(binding)} بس. مقدرش أرفع عند ${reqDoc}.`, env);
+        return;
+      }
+    }
+    chosenDoctor = waMatchDoctorInList(docs, binding.doctor_name) || binding.doctor_name;
+  } else {
+    if (parsed?.doctor) {
+      chosenDoctor = waMatchDoctorInList(docs, parsed.doctor);
+    }
+    if (!chosenDoctor) {
+      if (docs.length === 1) {
+        chosenDoctor = docs[0];
+      } else {
+        if (trace) trace.push({ waId, status: "clarify_missing", missing: "doctor", subject: chosenSubject });
+        await waSendReply(waId, `تقصد أي دكتور في مادة ${chosenSubject}؟ (${docs.join("، ")})`, env);
+        return;
+      }
+    }
+  }
+
+  const realSections = tree[chosenSubject]?.[chosenDoctor] || [];
+  if (realSections.length === 0) {
+    await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+    await waSendReply(waId, `مفيش أقسام مضافة عند ${chosenDoctor} في مادة ${chosenSubject} — أضف القسم من التطبيق الأول.`, env);
+    return;
+  }
+
+  const chosenSectionFolder = waMatchSectionInList(realSections, parsed?.isResults ? "درجات" : parsed?.section);
+  if (!chosenSectionFolder) {
+    if (trace) trace.push({ waId, status: "clarify_missing", missing: "section", subject: chosenSubject, doctor: chosenDoctor });
+    await waSendReply(waId, `تقصد أي قسم عند ${chosenDoctor} في ${chosenSubject}؟ (${realSections.map(waFolderArabicName).join("، ")})`, env);
+    return;
+  }
+
+  const sectionKind = parsed?.isResults ? "results" : waGuessSectionKind(chosenSectionFolder);
+  const cleanExt = ext || waGetExtension(originalName, mimeType);
+  const statedNum = parsed?.fileNumber && Number(parsed.fileNumber) > 0 ? Math.floor(Number(parsed.fileNumber)) : null;
+  const numToUse = statedNum || waCountAndNextNumberForDoctor(rtdb.database, chosenSubject, chosenDoctor, chosenSectionFolder, sectionKind);
+  const canonicalName = waCanonicalFileName(sectionKind, numToUse, cleanExt, description);
+
   await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(waId).run();
+  await db
+    .prepare(
+      `INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at)
+       VALUES(?, 'upload_confirm', ?, ?)
+       ON CONFLICT(wa_id) DO UPDATE SET action='upload_confirm', payload_json=excluded.payload_json, created_at=excluded.created_at`
+    )
+    .bind(
+      waId,
+      JSON.stringify({
+        mediaId,
+        mimeType,
+        originalName,
+        ext: cleanExt,
+        scopeKey: targetScope,
+        subjectName: chosenSubject,
+        doctorName: chosenDoctor,
+        folderName: chosenSectionFolder,
+        sectionKind,
+        canonicalName,
+        description,
+      }),
+      Date.now()
+    )
+    .run();
+
+  if (trace) {
+    trace.push({
+      waId,
+      status: "awaiting_confirm",
+      action: "upload_confirm",
+      target: `${waScopeArabicName(targetScope)} > ${chosenSubject} > ${chosenDoctor} > ${waFolderArabicName(chosenSectionFolder)}`,
+      canonicalName,
+    });
+  }
   await waSendReply(
     waId,
-    `تم رفع الملف باسم ${stored.canonicalName} في ${waScopeArabicName(scopeKey)} - مادة ${stored.chosenSubject} - قسم ${waSectionMeta(sectionKind).arName}.`,
+    `هرفعها في ${waScopeArabicName(targetScope)} > ${chosenSubject} > ${chosenDoctor} > ${waFolderArabicName(chosenSectionFolder)} باسم ${canonicalName}\nرد بكلمة ابعت للتأكيد.`,
     env
   );
 }
@@ -3291,22 +3532,24 @@ async function processWhatsAppPayload(body, env, trace = null) {
           }
 
           // 2. Verify binding (Owner is always allowed even before explicit binding)
-          let binding = await db.prepare("SELECT role, scope_key, pending_scope_key FROM wa_bindings WHERE wa_id=?").bind(waId).first();
+          let binding = await db.prepare("SELECT role, scope_key, subject_name, doctor_name, pending_scope_key FROM wa_bindings WHERE wa_id=?").bind(waId).first();
           if (!binding && ownerFlag) {
-            binding = { role: "general_admin", scope_key: null, pending_scope_key: null };
+            binding = { role: "general_admin", scope_key: null, subject_name: null, doctor_name: null, pending_scope_key: null };
           }
           if (!binding) {
             if (trace) trace.push({ waId, status: "unbound_rejected" });
             await waSendReply(
               waId,
-              "أهلاً بيك في ORVIX EDU لهندسة شبرا. الخط ده مخصص للطاقم الإداري والدكاترة لرفع الملفات وإدارة الأقسام.",
+              "الخط ده مخصص لدكاترة وأدمنز التطبيق فقط — اطلب من الأدمن العام يفعّل رقمك وبعدها ارجع تواصل هنا.",
               env
             );
             continue;
           }
 
           const allScopes = await getAllScopeKeys(env);
-          let activeScope = binding.role === "subject_admin" ? binding.scope_key : (binding.pending_scope_key || env.DEFAULT_SCOPE_KEY || allScopes[0]);
+          let activeScope = binding.role === "general_admin"
+            ? (binding.pending_scope_key || env.DEFAULT_SCOPE_KEY || allScopes[0])
+            : (binding.scope_key || env.DEFAULT_SCOPE_KEY || allScopes[0]);
 
           // 3. Handle Media Messages (document, image, audio, video)
           if (["document", "image", "audio", "video"].includes(mType)) {
@@ -3333,8 +3576,9 @@ async function processWhatsAppPayload(body, env, trace = null) {
                 continue;
               }
               if (pendingFile) {
-                await waClassifyAndUpload({
+                await waPrepareUploadConfirmation({
                   waId,
+                  binding,
                   scopeKey: pendingFile.scope_key || activeScope,
                   mediaId: pendingFile.media_id,
                   mimeType: pendingFile.mime_type,
@@ -3343,6 +3587,7 @@ async function processWhatsAppPayload(body, env, trace = null) {
                   description: transcript,
                   env,
                   db,
+                  trace,
                 });
                 continue;
               }
@@ -3362,7 +3607,7 @@ async function processWhatsAppPayload(body, env, trace = null) {
               }
 
               if (caption) {
-                await waClassifyAndUpload({ waId, scopeKey: activeScope, mediaId, mimeType, originalName, ext, description: caption, env, db });
+                await waPrepareUploadConfirmation({ waId, binding, scopeKey: activeScope, mediaId, mimeType, originalName, ext, description: caption, env, db, trace });
               } else {
                 await db
                   .prepare(
@@ -3389,8 +3634,9 @@ async function processWhatsAppPayload(body, env, trace = null) {
             pendingFile = null;
           }
           if (pendingFile) {
-            await waClassifyAndUpload({
+            await waPrepareUploadConfirmation({
               waId,
+              binding,
               scopeKey: pendingFile.scope_key || activeScope,
               mediaId: pendingFile.media_id,
               mimeType: pendingFile.mime_type,
@@ -3399,11 +3645,12 @@ async function processWhatsAppPayload(body, env, trace = null) {
               description: effectiveText,
               env,
               db,
+              trace,
             });
             continue;
           }
 
-          // 4B. Pending destructive / broadcast confirmation (expires after 5 minutes)
+          // 4B. Pending destructive / broadcast / upload / admin_add confirmation (expires after 5 minutes)
           let pendingAct = await db.prepare("SELECT * FROM wa_pending_actions WHERE wa_id=?").bind(waId).first();
           if (pendingAct && Date.now() - Number(pendingAct.created_at || 0) > 5 * 60 * 1000) {
             await db.prepare("DELETE FROM wa_pending_actions WHERE wa_id=?").bind(waId).run();
@@ -3411,6 +3658,41 @@ async function processWhatsAppPayload(body, env, trace = null) {
           }
           if (pendingAct) {
             const p = JSON.parse(pendingAct.payload_json || "{}");
+            if (/^(إلغاء|الغاء|cancel)$/i.test(effectiveText)) {
+              await db.prepare("DELETE FROM wa_pending_actions WHERE wa_id=?").bind(waId).run();
+              if (trace) trace.push({ waId, status: "pending_cancelled", action: pendingAct.action });
+              await waSendReply(waId, "تم الإلغاء.", env);
+              continue;
+            }
+            if (pendingAct.action === "upload_confirm" && /^ابعت$/i.test(effectiveText)) {
+              await db.prepare("DELETE FROM wa_pending_actions WHERE wa_id=?").bind(waId).run();
+              const { bytes, mimeType: realMime } = await waFetchMediaBytes(p.mediaId, env);
+              const stored = await waStoreFileToDriveAndRtdb(
+                {
+                  scopeKey: p.scopeKey,
+                  subjectName: p.subjectName,
+                  doctorName: p.doctorName,
+                  folderName: p.folderName,
+                  sectionKind: p.sectionKind,
+                  canonicalName: p.canonicalName,
+                  description: p.description,
+                  originalName: p.originalName,
+                  ext: p.ext,
+                  bytes,
+                  mimeType: realMime || p.mimeType,
+                  waId,
+                  db,
+                },
+                env
+              );
+              if (trace) trace.push({ waId, status: "pending_confirmed", action: "upload_confirm", canonicalName: stored.canonicalName });
+              await waSendReply(
+                waId,
+                `تم رفع ${stored.canonicalName} في ${waScopeArabicName(p.scopeKey)} > ${stored.chosenSubject} > ${stored.chosenDoctor} > ${waFolderArabicName(stored.folderName)}.`,
+                env
+              );
+              continue;
+            }
             if (pendingAct.action === "admin_add" && /^ابعت$/i.test(effectiveText)) {
               await db.prepare("DELETE FROM wa_pending_actions WHERE wa_id=?").bind(waId).run();
               if (!isOwnerWa(waId, env)) {
@@ -3420,16 +3702,24 @@ async function processWhatsAppPayload(body, env, trace = null) {
               }
               await db
                 .prepare(
-                  `INSERT INTO wa_bindings(wa_id, role, scope_key, pending_scope_key, updated_at)
-                   VALUES(?, ?, ?, NULL, ?)
-                   ON CONFLICT(wa_id) DO UPDATE SET role=excluded.role, scope_key=excluded.scope_key, pending_scope_key=NULL, updated_at=excluded.updated_at`
+                  `INSERT INTO wa_bindings(wa_id, role, scope_key, subject_name, doctor_name, pending_scope_key, updated_at)
+                   VALUES(?, ?, ?, ?, ?, NULL, ?)
+                   ON CONFLICT(wa_id) DO UPDATE SET role=excluded.role, scope_key=excluded.scope_key, subject_name=excluded.subject_name, doctor_name=excluded.doctor_name, pending_scope_key=NULL, updated_at=excluded.updated_at`
                 )
-                .bind(p.targetPhone, p.roleToAssign, p.namedScope || null, Date.now())
+                .bind(p.targetPhone, p.roleToAssign, p.namedScope || null, p.subjectName || null, p.doctorName || null, Date.now())
                 .run();
-              await waLogAudit(db, waId, "admin_add", p.targetPhone, { role: p.roleToAssign, scopeKey: p.namedScope || null });
-              const labelAr = p.namedScope ? waScopeArabicName(p.namedScope) : "جميع الأقسام";
+              await waLogAudit(db, waId, "admin_add", p.targetPhone, {
+                role: p.roleToAssign,
+                scopeKey: p.namedScope || null,
+                subjectName: p.subjectName || null,
+                doctorName: p.doctorName || null,
+              });
+              const labelAr = p.scopeLabel || (p.namedScope ? waScopeArabicName(p.namedScope) : "جميع الأقسام");
               if (trace) trace.push({ waId, status: "pending_confirmed", action: "admin_add", targetPhone: p.targetPhone, scopeLabel: labelAr });
-              await waSendReply(p.targetPhone, `أهلاً بيك في فريق إدارة ORVIX EDU. تم تعيينك أدمن على ${labelAr}، وتقدر تبعت الملفات والإعلانات والاستعلامات من هنا.`, env);
+              const docGreet = p.doctorName
+                ? `أهلاً دكتور ${p.doctorName.replace(/^د\//, "").trim()}، انت أدمن على مادة ${p.subjectName} (${waScopeArabicName(p.namedScope)}) - ارفع اللي تحتاجه.`
+                : `أهلاً بيك في فريق إدارة ORVIX EDU. تم تعيينك أدمن على ${labelAr}، وتقدر تبعت الملفات والإعلانات والاستعلامات من هنا.`;
+              await waSendReply(p.targetPhone, docGreet, env);
               await waSendReply(waId, `تم تعيين الرقم ${p.targetPhone} أدمن على ${labelAr} وبعتله رسالة ترحيب.`, env);
               continue;
             }
@@ -3458,16 +3748,34 @@ async function processWhatsAppPayload(body, env, trace = null) {
                 if (trace) trace.push({ waId, status: "pending_confirmed", action: "delete" });
                 await waSendReply(waId, `تم مسح الملف ${botFile.file_name} من الدرايف والتطبيق.`, env);
               } else {
-                const mv = await waExecuteFileMove(botFile, p.targetScope, p.targetSection, env, db, waId);
-                if (trace) trace.push({ waId, status: "pending_confirmed", action: "move" });
-                await waSendReply(waId, `تم نقل الملف باسم ${mv.newFileName} إلى ${waScopeArabicName(p.targetScope)} - قسم ${waSectionMeta(p.targetSection).arName}.`, env);
+                const mv = await waExecuteFileMove(botFile, p.targetScope, p.targetSection, env, db, waId, {
+                  targetSubject: p.targetSubject,
+                  targetDoctor: p.targetDoctor,
+                  targetFolderName: p.targetFolderName,
+                  newFileName: p.newFileName,
+                });
+                if (trace) trace.push({ waId, status: "pending_confirmed", action: "move", newFileName: mv.newFileName });
+                await waSendReply(waId, `تم نقل الملف باسم ${mv.newFileName} إلى ${waScopeArabicName(p.targetScope)} > ${mv.targetSubject} > ${mv.targetFolderName}.`, env);
               }
               continue;
             }
             await db.prepare("DELETE FROM wa_pending_actions WHERE wa_id=?").bind(waId).run();
           }
 
-          // 4C. Free-form Gemini Intent Router
+          // 4C. Greeting fast-path + Free-form Gemini Intent Router
+          if (/^(أهلا|اهلا|أهلاً|اهلاً|السلام عليكم|سلام عليكم|مرحبا|هاي|hi|hello)[!.\s]*$/i.test(effectiveText)) {
+            let greet = "أهلاً بيك في ORVIX EDU. أقدر أرفعلك المحاضرات والشيتات والسكاشن وملفات الدرجات، أنقل أو أعدل أو أمسح الملفات اللي البوت رفعها، أبعت إشعارات للطلاب، وأجاوبك على عدد الطلاب وآخر الملفات.";
+            if (binding.doctor_name && binding.subject_name) {
+              const docClean = String(binding.doctor_name).replace(/^د\//, "").trim();
+              greet = `أهلاً دكتور ${docClean}، انت أدمن على مادة ${binding.subject_name} (${waScopeArabicName(binding.scope_key)}) - ارفع اللي تحتاجه.`;
+            } else if (binding.subject_name) {
+              greet = `أهلاً بيك، انت أدمن على مادة ${binding.subject_name} (${waScopeArabicName(binding.scope_key)}) - ارفع اللي تحتاجه.`;
+            }
+            if (trace) trace.push({ waId, status: "help_greet", greet });
+            await waSendReply(waId, greet, env);
+            continue;
+          }
+
           const botFiles = await db
             .prepare("SELECT file_name, scope_key, section_kind, subject_name FROM wa_bot_files WHERE scope_key=? ORDER BY created_at DESC LIMIT 10")
             .bind(activeScope)
@@ -3476,7 +3784,8 @@ async function processWhatsAppPayload(body, env, trace = null) {
             .catch(() => []);
 
           const rtdbCur = await getDatabase(activeScope, env);
-          const curSubjects = Object.keys(rtdbCur.database || {});
+          const curTree = waBuildScopeTree(rtdbCur);
+          const curSubjects = Object.keys(curTree);
           const scopeDisplayList = allScopes.map((s) => ({ key: s, name: waScopeArabicName(s) }));
           let intent = null;
           try {
@@ -3484,9 +3793,9 @@ async function processWhatsAppPayload(body, env, trace = null) {
               [
                 {
                   text: `Extract the admin's intent from this message.
-Sender isOwner: ${ownerFlag}, role: ${binding.role}, activeScopeKey: "${activeScope}" (${waScopeArabicName(activeScope)}).
+Sender isOwner: ${ownerFlag}, role: ${binding.role}, activeScopeKey: "${activeScope}" (${waScopeArabicName(activeScope)}), boundSubject: ${JSON.stringify(binding.subject_name || null)}, boundDoctor: ${JSON.stringify(binding.doctor_name || null)}.
 Available scopes (map user's Arabic/English wording to "key", NEVER show "key" in clarify): ${JSON.stringify(scopeDisplayList)}.
-Subjects in activeScope: ${JSON.stringify(curSubjects)}.
+Active scope tree { subject: { doctor: [sections] } }: ${JSON.stringify(curTree)}.
 Recent bot-uploaded files in activeScope: ${JSON.stringify(botFiles)}.
 Message: "${effectiveText}"
 
@@ -3494,12 +3803,15 @@ Allowed actions: "upload", "move", "rename", "renumber", "delete", "broadcast", 
 Rules:
 - NEVER invent or guess a phone number in "target" if the user did not type digits in Message.
 - NEVER put internal keys with underscores (like ميكانيكا__second__term2) or English section keys in "clarify"; always use the Arabic "name".
+- For admin_add/move, extract "subject" (from tree or null) and "doctor" (doctor name mentioned or null).
 Return ONLY valid JSON:
 {
   "action": "...",
   "scope": "<matching scopeKey from Available scopes, or 'ALL' for all scopes, or null>",
   "scopes": ["<optional array of matching scopeKeys if multiple scopes named>"],
-  "section": "lecture"|"sheet"|"section"|"results"|null,
+  "subject": "<matching subject name or null>",
+  "doctor": "<doctor name if mentioned or null>",
+  "section": "<section name or 'lecture'|'sheet'|'section'|'results'|null>",
   "target": "<filename, phone number, or null>",
   "params": { "newName": string|null, "number": number|null, "message": string|null, "limit": number|null, "allScopes": boolean },
   "clarify": "<if scope/section/target is ambiguous, ONE short Egyptian-Arabic question; otherwise null>"
@@ -3545,7 +3857,7 @@ Return ONLY valid JSON:
               continue;
             }
             // Require explicit phone number typed by the user in the same message — NEVER guess/invent
-            const explicitPhoneMatch = effectiveText.match(/(?:\+?20|0020|0)?1[0125]\d{8}|\b\d{10,15}\b/);
+            const explicitPhoneMatch = effectiveText.match(/(?:\+?20|0020|0)?1[0125]\d{8}\b|\b\d{10,15}\b/);
             const targetPhone = explicitPhoneMatch ? normalizeWaPhone(explicitPhoneMatch[0]) : "";
             if (!targetPhone || targetPhone.length < 10) {
               if (trace) trace.push({ waId, status: "asked_phone", action });
@@ -3554,18 +3866,56 @@ Return ONLY valid JSON:
             }
             if (action === "admin_add") {
               const namedScope = (intent?.scope && intent.scope !== "ALL") ? allScopes.find((s) => s.toLowerCase() === String(intent.scope).toLowerCase()) : null;
-              const roleToAssign = namedScope ? "subject_admin" : "general_admin";
-              const scopeLabel = namedScope ? waScopeArabicName(namedScope) : "جميع الأقسام";
+              let matchedSubject = null;
+              let matchedDoctor = null;
+              if (namedScope && (intent?.subject || intent?.doctor)) {
+                const bindRtdb = namedScope === activeScope ? rtdbCur : await getDatabase(namedScope, env);
+                const bindTree = waBuildScopeTree(bindRtdb);
+                const bindSubs = Object.keys(bindTree);
+                if (intent?.subject) {
+                  matchedSubject = bindSubs.find((s) => s.toLowerCase() === String(intent.subject).trim().toLowerCase())
+                    || bindSubs.find((s) => s.toLowerCase().includes(String(intent.subject).trim().toLowerCase()) || String(intent.subject).trim().toLowerCase().includes(s.toLowerCase()))
+                    || null;
+                  if (!matchedSubject) {
+                    await waSendReply(waId, `المادة دي مش موجودة في هيكل ${waScopeArabicName(namedScope)}.`, env);
+                    continue;
+                  }
+                }
+                if (intent?.doctor) {
+                  const subDocs = matchedSubject ? Object.keys(bindTree[matchedSubject] || {}) : [];
+                  matchedDoctor = waMatchDoctorInList(subDocs, intent.doctor);
+                  if (!matchedDoctor) {
+                    await waSendReply(waId, `الدكتور ده مش موجود في مادة ${matchedSubject || ""} — أضفه من التطبيق الأول.`, env);
+                    continue;
+                  }
+                }
+              }
+              const roleToAssign = matchedDoctor ? "doctor_admin" : (namedScope ? "subject_admin" : "general_admin");
+              const scopeParts = [namedScope ? waScopeArabicName(namedScope) : "جميع الأقسام"];
+              if (matchedSubject) scopeParts.push(matchedSubject);
+              if (matchedDoctor) scopeParts.push(matchedDoctor);
+              const scopeLabel = scopeParts.join(" > ");
               await db
                 .prepare(
                   `INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at)
                    VALUES(?, 'admin_add', ?, ?)
                    ON CONFLICT(wa_id) DO UPDATE SET action='admin_add', payload_json=excluded.payload_json, created_at=excluded.created_at`
                 )
-                .bind(waId, JSON.stringify({ targetPhone, roleToAssign, namedScope: namedScope || null, scopeLabel }), Date.now())
+                .bind(
+                  waId,
+                  JSON.stringify({
+                    targetPhone,
+                    roleToAssign,
+                    namedScope: namedScope || null,
+                    subjectName: matchedSubject,
+                    doctorName: matchedDoctor,
+                    scopeLabel,
+                  }),
+                  Date.now()
+                )
                 .run();
               if (trace) trace.push({ waId, status: "awaiting_confirm", action: "admin_add", targetPhone, scopeLabel });
-              await waSendReply(waId, `الرقم: ${targetPhone}\nالقسم: ${scopeLabel}\nرد بكلمة ابعت للتأكيد.`, env);
+              await waSendReply(waId, `الرقم: ${targetPhone}\nالصلاحية: ${scopeLabel}\nرد بكلمة ابعت للتأكيد.`, env);
             } else {
               await db.prepare("DELETE FROM wa_bindings WHERE wa_id=?").bind(targetPhone).run();
               await db.prepare("DELETE FROM wa_pending_files WHERE wa_id=?").bind(targetPhone).run();
@@ -3625,18 +3975,56 @@ Return ONLY valid JSON:
               await waSendReply(waId, `متأكد إنك عايز تمسح ${botFile.file_name} من ${waScopeArabicName(botFile.scope_key)} نهائياً؟ رد بكلمة تأكيد.`, env);
             } else {
               const dstScope = targetScope || botFile.scope_key;
-              const dstSection = ["lecture", "sheet", "section", "results"].includes(String(intent?.section || ""))
-                ? String(intent.section)
-                : botFile.section_kind;
+              const dstRtdb = dstScope === activeScope ? rtdbCur : await getDatabase(dstScope, env);
+              const dstTree = waBuildScopeTree(dstRtdb);
+              const dstSubs = Object.keys(dstTree);
+              const dstSubject = (intent?.subject && dstSubs.find((s) => s.toLowerCase() === String(intent.subject).toLowerCase()))
+                || (dstSubs.includes(botFile.subject_name) ? botFile.subject_name : dstSubs[0]);
+              const dstDocs = Object.keys(dstTree[dstSubject] || {});
+              let dstDoctor = (intent?.doctor && waMatchDoctorInList(dstDocs, intent.doctor))
+                || (dstDocs.includes(botFile.doctor_name) ? botFile.doctor_name : dstDocs[0]);
+              if (!dstDoctor && ownerFlag && intent?.doctor) {
+                const rawD = String(intent.doctor).trim();
+                dstDoctor = rawD.startsWith("د/") ? rawD : `د/${rawD}`;
+              }
+              const dstSections = dstTree[dstSubject]?.[dstDoctor] || [];
+              let dstFolderName = waMatchSectionInList(dstSections, intent?.section)
+                || waMatchSectionInList(dstSections, botFile.folder_name)
+                || dstSections[0];
+              if (!dstFolderName && ownerFlag && intent?.section) {
+                const sRaw = String(intent.section).trim();
+                dstFolderName = /محاضر|lect/i.test(sRaw) ? "محاضرات" : (/شيت|sheet/i.test(sRaw) ? "شيتات" : (/سكشن|sect/i.test(sRaw) ? "سكاشن" : sRaw));
+              }
+              if (!dstSubject || !dstDoctor || !dstFolderName) {
+                await waSendReply(waId, "التعديل ده مش متاح من واتساب — التغييرات اللي بره هيكل المواد والدكاترة بتتعمل يدوي من التطبيق.", env);
+                continue;
+              }
+              const dstSectionKind = waGuessSectionKind(dstFolderName);
+              const ext = waGetExtension(botFile.file_name, "");
+              const newFileName = intent?.params?.newName
+                ? (/\.[A-Za-z0-9]{1,8}$/.test(intent.params.newName) ? intent.params.newName : `${intent.params.newName}.${ext}`)
+                : (intent?.params?.number ? waCanonicalFileName(dstSectionKind, Number(intent.params.number), ext, botFile.description) : null);
               await db
                 .prepare(
                   `INSERT INTO wa_pending_actions(wa_id, action, payload_json, created_at)
                    VALUES(?, 'move', ?, ?)
                    ON CONFLICT(wa_id) DO UPDATE SET action='move', payload_json=excluded.payload_json, created_at=excluded.created_at`
                 )
-                .bind(waId, JSON.stringify({ botFileId: botFile.id, targetScope: dstScope, targetSection: dstSection }), Date.now())
+                .bind(
+                  waId,
+                  JSON.stringify({
+                    botFileId: botFile.id,
+                    targetScope: dstScope,
+                    targetSubject: dstSubject,
+                    targetDoctor: dstDoctor,
+                    targetFolderName: dstFolderName,
+                    targetSection: dstSectionKind,
+                    newFileName,
+                  }),
+                  Date.now()
+                )
                 .run();
-              await waSendReply(waId, `تحب أنقل ${botFile.file_name} إلى ${waScopeArabicName(dstScope)} - قسم ${waSectionMeta(dstSection).arName}؟ رد بكلمة تأكيد.`, env);
+              await waSendReply(waId, `تحب أنقل ${botFile.file_name} إلى ${waScopeArabicName(dstScope)} > ${dstSubject} > ${dstDoctor} > ${waFolderArabicName(dstFolderName)}؟ رد بكلمة تأكيد.`, env);
             }
             continue;
           }
@@ -3684,11 +4072,15 @@ Return ONLY valid JSON:
           }
 
           if (action === "help") {
-            await waSendReply(
-              waId,
-              "أقدر أرفعلك المحاضرات والشيتات والسكاشن وملفات الدرجات، أنقل أو أعدل أو أمسح الملفات اللي البوت رفعها، أبعت إشعارات للطلاب، وأجاوبك على عدد الطلاب وآخر الملفات.",
-              env
-            );
+            let greet = "أقدر أرفعلك المحاضرات والشيتات والسكاشن وملفات الدرجات، أنقل أو أعدل أو أمسح الملفات اللي البوت رفعها، أبعت إشعارات للطلاب، وأجاوبك على عدد الطلاب وآخر الملفات.";
+            if (binding.doctor_name && binding.subject_name) {
+              const docClean = String(binding.doctor_name).replace(/^د\//, "").trim();
+              greet = `أهلاً دكتور ${docClean}، انت أدمن على مادة ${binding.subject_name} (${waScopeArabicName(binding.scope_key)}) - ارفع اللي تحتاجه.`;
+            } else if (binding.subject_name) {
+              greet = `أهلاً بيك، انت أدمن على مادة ${binding.subject_name} (${waScopeArabicName(binding.scope_key)}) - ارفع اللي تحتاجه.`;
+            }
+            if (trace) trace.push({ waId, status: "help_greet", greet });
+            await waSendReply(waId, greet, env);
             continue;
           }
 
