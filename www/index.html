@@ -7678,7 +7678,7 @@
         // VAPID KEY FOR FCM PUSH NOTIFICATIONS
         const VAPID_KEY = "BCmmvd3JEj26OLT_bEl986rldLpJiSPjAzjBsRaVN-OO5RCj_dcLXexMobA4K9Y9-3Zrv4Tc2s1H9uakLoIEf0Y";
 
-        const defaultDatabase = { "Physics": { "doctors": ["Dr. Ahmed"], "Dr. Ahmed": { "root": [{ "id": "f1", "name": "📚 Lectures", "type": "folder", "children": [] }, { "id": "f2", "name": "🔔 Notifications", "type": "folder", "children": [] }] } }, "Chemistry": { "doctors": [], "root": [] }, "Mathematics": { "doctors": [], "root": [] } };
+        const defaultDatabase = {};
         const defaultConfig = { botName: "University Library", botStatus: "Online", botIcon: "🎓", botImage: "", bgImage: "", typingSpeed: 600, admins: [], subjectAdmins: {}, latestNotificationUpdate: 0, recentUpdates: [], generalBroadcast: { active: false, title: "", body: "", timestamp: 0 }, englishFont: "'Inter', sans-serif", arabicFont: "'Cairo', sans-serif", appName: "UniBot Pro", appIcon: "", appVersion: 1, themeColor: "#3b82f6", botMsgColor: "#ffffff", welcomeMessage: "Welcome! 🎓<br>This is <b>{botName}</b>.<br>Please select a subject to begin.", subjectPrompt: "<b>{name}</b>\nPlease select a Doctor 👇", doctorPrompt: "<b>{name}</b>\nSelect a section 👇", categoryPrompt: "<b>{name}</b> list:", backSubject: "Back to <b>{name}</b> doctors:", backDoctor: "Back to <b>{name}</b> sections:", backMain: "Back to Main Menu.", schedules: [], activeAlerts: [], weeklyTasks: { tasks: {} }, database: defaultDatabase };
         let CONFIG = { ...defaultConfig };
         let database = CONFIG.database;

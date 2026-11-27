@@ -1914,6 +1914,37 @@ async function listDriveTree(accessToken, folderId, depth = 0) {
   return out;
 }
 
+async function handleAdminCleanupScopes(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const perm = await getCallerPermission(request, body, normalizeScopeKey(body.scopeKey, env), env);
+  if (!perm.allowed || perm.tier !== "owner") {
+    return jsonResponse(request, { error: "Owner permission required" }, 403);
+  }
+  const dbToken = await getRtdbAccessToken(env);
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const deleted = [];
+  const cleared = [];
+  for (const sk of (Array.isArray(body.deleteScopes) ? body.deleteScopes : [])) {
+    const cleanSk = String(sk || "").trim();
+    if (!cleanSk) continue;
+    const r = await fetch(`${base}/scopes/${encodeURIComponent(cleanSk)}.json?access_token=${encodeURIComponent(dbToken)}`, { method: "DELETE" });
+    if (r.ok) deleted.push(cleanSk);
+  }
+  for (const sk of (Array.isArray(body.clearDatabaseScopes) ? body.clearDatabaseScopes : [])) {
+    const cleanSk = String(sk || "").trim();
+    if (!cleanSk) continue;
+    const rtdb = await getDatabase(cleanSk, env);
+    rtdb.database = {};
+    const r = await fetch(`${base}/scopes/${encodeURIComponent(cleanSk)}.json?access_token=${encodeURIComponent(dbToken)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data: JSON.stringify(rtdb) }),
+    });
+    if (r.ok) cleared.push(cleanSk);
+  }
+  return jsonResponse(request, { ok: true, deleted, cleared });
+}
+
 async function handleVotePoll(request, env) {
   const body = await request.json().catch(() => ({}));
   const scopeKey = normalizeScopeKey(body.scopeKey, env);
@@ -1980,6 +2011,9 @@ export default {
       }
       if (path === "/admin/config" && request.method === "POST") {
         return await handleAdminConfigSave(request, env);
+      }
+      if (path === "/admin/cleanup-scopes" && request.method === "POST") {
+        return await handleAdminCleanupScopes(request, env);
       }
       if (path === "/vote-poll" && request.method === "POST") {
         return await handleVotePoll(request, env);
