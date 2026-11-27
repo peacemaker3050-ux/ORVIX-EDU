@@ -11469,44 +11469,6 @@ window.enableNotifications = async function () {
                 row.onclick = () => window.openStudentDetailModal(u);
                 listEl.appendChild(row);
             });
-            if (typeof window.loadWaAdminsList === 'function') window.loadWaAdminsList();
-        };
-        window.loadWaAdminsList = async function () {
-            const box = document.getElementById('wa-admins-list');
-            if (!box) return;
-            box.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:8px;">Loading WhatsApp admins...</div>';
-            try {
-                let idToken = '';
-                try { idToken = (typeof getStoredIdToken === 'function' ? await getStoredIdToken() : '') || ''; } catch (_) {}
-                const auth = typeof getAdminAuthCreds === 'function' ? getAdminAuthCreds() : {};
-                const resp = await fetch(`${WORKER_URL}/admin/wa-bindings`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ scopeKey: currentScopeKey, idToken, adminEmail: auth.email || '', adminPassword: auth.password || '' })
-                });
-                const data = await resp.json().catch(() => ({}));
-                const admins = Array.isArray(data.admins) ? data.admins : [];
-                if (!admins.length) {
-                    box.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:8px;">No WhatsApp bot admins bound yet.</div>';
-                    return;
-                }
-                box.innerHTML = '';
-                admins.forEach(a => {
-                    const card = document.createElement('div');
-                    card.className = 'data-item';
-                    card.style.cssText = 'flex-direction:column;align-items:stretch;gap:6px;margin-bottom:0;';
-                    const scopesHtml = (a.scopes || []).map(sc => `<span style="font-size:10.5px;padding:2px 8px;border-radius:999px;background:rgba(59,130,246,0.16);color:#93c5fd;white-space:nowrap;">${escapeHtmlText(sc)}</span>`).join('');
-                    const subsHtml = (a.subjects && a.subjects.length)
-                        ? a.subjects.map(sb => `<span style="font-size:10.5px;padding:2px 8px;border-radius:999px;background:rgba(251,191,36,0.15);color:#fde68a;white-space:nowrap;">${escapeHtmlText(sb)}</span>`).join('')
-                        : '<span style="font-size:10.5px;color:#64748b;">All subjects in scope</span>';
-                    card.innerHTML = `<div style="font-size:13px;font-weight:700;direction:ltr;text-align:left;">+${escapeHtmlText(a.wa_id)}</div>`
-                        + `<div style="display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;">${scopesHtml}</div>`
-                        + `<div style="display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;">${subsHtml}</div>`;
-                    box.appendChild(card);
-                });
-            } catch (_) {
-                box.innerHTML = '<div style="font-size:12px;color:#f87171;text-align:center;padding:8px;">Failed to load WhatsApp admins.</div>';
-            }
         };
 
         window.openStudentDetailModal = function (u) {
@@ -11646,6 +11608,57 @@ window.enableNotifications = async function () {
                     listEl.appendChild(row);
                 });
             } catch (e) {
+                listEl.innerHTML = `<div style="font-size:12px;color:#ef4444;text-align:center;padding:12px;">${escapeHtmlText(e.message || 'Failed to load audit log')}</div>`;
+            }
+        };
+        window.restoreAdminAuditEntry = async function (entryId) {
+            try {
+                const res = await adminAuditApi({ action: 'restore', entryId });
+                if (res.database) {
+                    database = res.database;
+                    CONFIG.database = res.database;
+                    saveToLocalStorage(CONFIG);
+                    renderAdminDataView();
+                    initSearchEngine();
+                }
+                showToast('✅ Item restored successfully', 'success');
+                await window.loadAdminAuditLog();
+            } catch (e) {
+                showToast('❌ Restore failed: ' + (e.message || 'error'), 'error');
+            }
+        };
+
+        window._teacherScopesCache = window._teacherScopesCache || [];
+        window._teacherSelectedScopeKey = window._teacherSelectedScopeKey || '';
+
+        function isTeacherAccount() {
+            const u = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+            return Boolean(u && u.verified && u.accountType === 'teacher');
+        }
+
+        window.admLoadTeacherScopes = async function () {
+            const email = getCurrentAccountEmail();
+            if (!email) return [];
+            const curScopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+            const results = [];
+            try {
+                const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes.json?shallow=true`);
+                const keysObj = resp.ok ? await resp.json() : {};
+                const scopeKeys = keysObj && typeof keysObj === 'object' ? Object.keys(keysObj) : [curScopeKey];
+                await Promise.all(scopeKeys.map(async (sk) => {
+                    try {
+                        const r = await fetch(`${FIREBASE_DB_ROOT_URL}/scopes/${encodeURIComponent(sk)}.json`);
+                        if (!r.ok) return;
+                        const raw = await r.json();
+                        let parsed = raw;
+                        while (parsed && typeof parsed.data === 'string') {
+                            try { parsed = JSON.parse(parsed.data); } catch (e) { break; }
+                        }
+                        if (parsed && typeof parsed.data === 'object' && parsed.data) parsed = parsed.data;
+                        if (!parsed || typeof parsed !== 'object') parsed = {};
+                        const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
+                        const subMap = { ...(parsed.subjectAdmins || {}), ...(cfgNode.subjectAdmins || {}) };
+                        const escEmail = email.replace(/\./g, ',');
             window._teacherScopesCache = results;
             if (results.length > 0 && !results.some(r => r.scopeKey === window._teacherSelectedScopeKey)) {
                 const matchCur = results.find(r => r.scopeKey === curScopeKey) || results[0];
