@@ -22,6 +22,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(UniBotStoragePlugin.class);
         super.onCreate(savedInstanceState);
 
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().addJavascriptInterface(new WebAppInterface(), "AndroidHost");
+        }
+
         // Ensure modern edge-to-edge layout without double-insets
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
 

@@ -10761,6 +10761,93 @@
 
                     wrap.innerHTML = '';
                     wrap.appendChild(canvas);
+
+                    try {
+                        const linksLayer = document.createElement('div');
+                        linksLayer.className = 'orvix-pdf-links-layer';
+                        linksLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:2;';
+                        const addedBoxes = [];
+                        const addHotspot = (rawUrl, left, top, width, height) => {
+                            const { clean } = splitTrailingUrlPunct(String(rawUrl || '').trim());
+                            if (!clean) return;
+                            const href = /^https?:\/\//i.test(clean) ? clean : ('https://' + clean);
+                            const safeHref = escapeHtmlText(href);
+                            const l = Math.max(0, left);
+                            const t = Math.max(0, top);
+                            const w = Math.max(24, width);
+                            const h = Math.max(22, height);
+                            const dup = addedBoxes.some(b => Math.abs(b.t - t) < 12 && Math.abs(b.l - l) < 20 && b.href === href);
+                            if (dup) return;
+                            addedBoxes.push({ l, t, w, h, href });
+                            const a = document.createElement('a');
+                            a.className = 'orvix-pdf-link-hotspot';
+                            a.href = href;
+                            a.setAttribute('data-ext-url', href);
+                            a.setAttribute('aria-label', safeHref);
+                            a.style.cssText = `position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;pointer-events:auto;background:rgba(59,130,246,0.08);border-bottom:1.5px solid rgba(37,99,235,0.75);border-radius:3px;cursor:pointer;display:block;`;
+                            a.onclick = (ev) => {
+                                ev.preventDefault();
+                                ev.stopPropagation();
+                                return window.openOrvixExternalUrl(href);
+                            };
+                            linksLayer.appendChild(a);
+                        };
+
+                        const annotations = await page.getAnnotations().catch(() => []);
+                        annotations.forEach(ann => {
+                            if (ann && ann.subtype === 'Link' && (ann.url || ann.unsafeUrl) && Array.isArray(ann.rect)) {
+                                const rect = viewport.convertToViewportRectangle(ann.rect);
+                                const left = Math.min(rect[0], rect[2]);
+                                const top = Math.min(rect[1], rect[3]);
+                                const width = Math.abs(rect[2] - rect[0]);
+                                const height = Math.abs(rect[3] - rect[1]);
+                                addHotspot(ann.url || ann.unsafeUrl, left, top, width, height);
+                            }
+                        });
+
+                        const textContent = await page.getTextContent().catch(() => null);
+                        if (textContent && Array.isArray(textContent.items)) {
+                            const linesMap = new Map();
+                            textContent.items.forEach(item => {
+                                if (!item || !item.str || !Array.isArray(item.transform)) return;
+                                const pt = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+                                const yKey = Math.round(pt[1] / 6);
+                                if (!linesMap.has(yKey)) linesMap.set(yKey, []);
+                                linesMap.get(yKey).push({ item, vx: pt[0], vy: pt[1] });
+                            });
+                            linesMap.forEach(segList => {
+                                segList.sort((a, b) => a.vx - b.vx);
+                                let lineText = '';
+                                const spans = [];
+                                segList.forEach(seg => {
+                                    const start = lineText.length;
+                                    const s = seg.item.str;
+                                    lineText += s;
+                                    const w = Math.max(4, (seg.item.width || 0) * fitScale);
+                                    const h = Math.max(14, (seg.item.height || Math.hypot(seg.item.transform[2], seg.item.transform[3]) || 12) * fitScale);
+                                    spans.push({ start, end: lineText.length, vx: seg.vx, vy: seg.vy, w, h });
+                                });
+                                ORVIX_URL_RE.lastIndex = 0;
+                                let m;
+                                while ((m = ORVIX_URL_RE.exec(lineText)) !== null) {
+                                    const mStart = m.index;
+                                    const mEnd = m.index + m[0].length;
+                                    const hitSpans = spans.filter(sp => sp.end > mStart && sp.start < mEnd);
+                                    if (hitSpans.length > 0) {
+                                        const minX = Math.min(...hitSpans.map(sp => sp.vx));
+                                        const maxX = Math.max(...hitSpans.map(sp => sp.vx + sp.w));
+                                        const maxH = Math.max(...hitSpans.map(sp => sp.h));
+                                        const baseY = hitSpans[0].vy;
+                                        addHotspot(m[1], minX, baseY - maxH * 0.9, maxX - minX, maxH * 1.25);
+                                    }
+                                }
+                            });
+                        }
+                        wrap.appendChild(linksLayer);
+                    } catch (linkErr) {
+                        console.warn('PDF link overlay error:', linkErr);
+                    }
+
                     wrap.dataset.rendered = '1';
                 } catch (e) {
                     console.error('PDF page render error:', pageNum, e);
