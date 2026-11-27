@@ -72,11 +72,15 @@ function unwrapFirebaseData(raw) {
 
 async function getDatabase(scopeKey, env) {
   try {
-    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/.json`);
+    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/.json`, {
+      headers: { "Cache-Control": "no-cache" },
+      cf: { cacheTtl: 0 },
+    });
     if (!resp.ok) return { database: {} };
     const raw = await resp.json();
     return unwrapFirebaseData(raw);
-  } catch {
+  } catch (err) {
+    console.error("getDatabase error:", scopeKey, err?.message || err);
     return { database: {} };
   }
 }
@@ -138,7 +142,10 @@ async function getAllScopeKeys(env) {
   const merged = [...WA_CANONICAL_SCOPES];
   try {
     const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
-    const resp = await fetch(`${base}/scopes.json?shallow=true`);
+    const resp = await fetch(`${base}/scopes.json?shallow=true`, {
+      headers: { "Cache-Control": "no-cache" },
+      cf: { cacheTtl: 0 },
+    });
     if (resp.ok) {
       const data = await resp.json();
       if (data && typeof data === "object") {
@@ -3676,7 +3683,8 @@ async function waStartOrAdvanceDrillDown({ waId, bindings, allScopes, state = {}
   }
 
   // Load live RTDB tree (never cached!)
-  const rtdb = await getDatabase(scopeKey, env);
+  const { effectiveScope, rtdb } = await waGetLiveDatabase(scopeKey, env);
+  scopeKey = effectiveScope;
   const tree = waBuildScopeTree(rtdb);
   const { subjects, allDoctorsForSubject } = waComputeAllowedForScope(bindings, scopeKey, tree);
 
@@ -3995,8 +4003,24 @@ async function waHandleQueryFiles(scopeKey, limitN, env) {
   return [`آخر ${top.length} ملفات في ${sName}:`, ...top.map((it, i) => `${i + 1}. ${it.name} (${it.path})`)].join("\n");
 }
 
-async function waHandleQueryScope(scopeKey, env) {
+async function waGetLiveDatabase(scopeKey, env) {
   const rtdb = await getDatabase(scopeKey, env);
+  if (rtdb && rtdb.database && Object.keys(rtdb.database).length > 0) {
+    return { effectiveScope: scopeKey, rtdb };
+  }
+  const m = String(scopeKey || "").match(/^ميكانيكا__(third|fourth)_production__(term[12])$/i);
+  if (m) {
+    const baseKey = `ميكانيكا__${m[1]}__${m[2]}`;
+    const baseRtdb = await getDatabase(baseKey, env);
+    if (baseRtdb && baseRtdb.database && Object.keys(baseRtdb.database).length > 0) {
+      return { effectiveScope: baseKey, rtdb: baseRtdb };
+    }
+  }
+  return { effectiveScope: scopeKey, rtdb };
+}
+
+async function waHandleQueryScope(scopeKey, env) {
+  const { rtdb } = await waGetLiveDatabase(scopeKey, env);
   const sName = waScopeArabicName(scopeKey);
   const lines = [`محتويات ${sName}:`];
   for (const [sub, subVal] of Object.entries(rtdb.database || {})) {
@@ -4782,6 +4806,8 @@ Return ONLY valid JSON:
           if (action === "query_scope") {
             const out = await waHandleQueryScope(targetScope, env);
             await waLogAudit(db, waId, "query_scope", targetScope, { summary: out.slice(0, 120) });
+            console.log("WA query_scope:", waId, targetScope, out.replace(/\n/g, " | "));
+            if (trace) trace.push({ waId, status: "query_scope_result", scopeKey: targetScope, out });
             await waSendReply(waId, out, env);
             continue;
           }
