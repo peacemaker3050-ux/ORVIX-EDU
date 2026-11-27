@@ -8470,7 +8470,8 @@
                 if (!data || typeof data !== 'object') return;
                 let changed = false;
                 if (data.role && cur.role !== data.role) { cur.role = data.role; changed = true; }
-                if (data.scope && (!APP_SCOPE || buildScopeKey(cur.scope) !== buildScopeKey(data.scope) || buildScopeKey(APP_SCOPE) !== buildScopeKey(data.scope))) {
+                const hasSavedScope = Boolean(loadScope());
+                if (!hasSavedScope && data.scope && (!APP_SCOPE || buildScopeKey(APP_SCOPE) !== buildScopeKey(data.scope))) {
                     cur.scope = data.scope;
                     saveScope(data.scope);
                     applyScopeRuntime(data.scope);
@@ -8908,19 +8909,26 @@
         };
         async function migrateScopeToken(oldScopeKey, newScopeKey) {
             try {
-                const user = auth ? auth.currentUser : null;
-                const anonKey = localStorage.getItem('fcm_anon_key');
-                const safeKey = user ? user.email.replace(/\./g, '_') : anonKey;
-                if (safeKey && oldScopeKey && oldScopeKey !== newScopeKey) {
-                    const oldDbUrl = `${FIREBASE_DB_ROOT_URL}/scopes/${encodeURIComponent(oldScopeKey)}`;
-                    let authParam = '';
-                    if (user) {
-                        try { authParam = '?auth=' + await user.getIdToken(); } catch (e) { }
-                    }
-                    fetch(`${oldDbUrl}/userTokens/${safeKey}.json${authParam}`, { method: 'DELETE' }).catch(() => { });
+                const safeKey = typeof getPushIdentityKey === 'function'
+                    ? getPushIdentityKey()
+                    : (localStorage.getItem('fcm_anon_key') || '');
+                const cachedToken = localStorage.getItem('fcm_token_cache') || '';
+                const newFilesEnabled = localStorage.getItem(NEW_FILES_TOGGLE_KEY()) !== 'false';
+                if (safeKey && cachedToken) {
+                    await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/register-token', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            scopeKey: newScopeKey,
+                            oldScopeKey,
+                            safeKey,
+                            token: cachedToken,
+                            newFilesEnabled
+                        })
+                    }).catch(() => { });
                 }
                 if (typeof setupFCMToken === 'function') {
-                    setupFCMToken(user);
+                    setupFCMToken(auth ? auth.currentUser : null);
                 }
             } catch (err) {
                 console.warn('Scope token migration error:', err);
@@ -8941,6 +8949,10 @@
             const newScopeKey = buildScopeKey(scope);
 
             saveScope(scope);
+            if (typeof orvixUser === 'object' && orvixUser) {
+                orvixUser.scope = scope;
+                saveOrvixUser(orvixUser);
+            }
             applyScopeRuntime(scope);
             document.getElementById('scope-selector-overlay').classList.remove('active');
             fetchConfig();
@@ -8953,7 +8965,7 @@
                 }
             }
 
-            showToast(`✅ Scope: ${scope.department} / ${scope.year === 'prep' ? 'prep' : scope.year} / ${scope.term}`, 'success');
+            showToast(`✅ Scope: ${buildScopeBotName(scope)}`, 'success');
         };
 
         // ==========================================
@@ -11669,6 +11681,15 @@ window.enableNotifications = async function () {
           <div style="font-size:11px;color:#94a3b8;">📞 ${m.phone}</div>
           ${m.email ? `<div style="font-size:11px;color:#93c5fd;">📧 ${m.email}</div>` : ''}
           ${m.student_code ? `<div style="font-size:11px;color:#a78bfa;">🎓 Student Code: ${m.student_code}</div>` : ''}
+        </div>`).join('');
+            } catch (e) {
+                container.innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+            }
+        };
+        let _admScopeCache = {};
+        function admSetStatus(msg, isErr) {
+            const el = document.getElementById('adm-status-msg');
+            if (!el) return;
             if (!msg) { el.style.display = 'none'; el.textContent = ''; return; }
             el.style.display = 'block';
             el.style.color = isErr ? '#f87171' : '#4ade80';

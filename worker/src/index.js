@@ -1239,6 +1239,40 @@ async function handleRegisterToken(request, env) {
   const token = String(data.token || "").trim();
   if (!token || token.length < 10) return jsonResponse(request, { error: "valid token required" }, 400);
   const newFilesEnabled = data.newFilesEnabled !== false;
+  const prefix = token.split(":")[0];
+
+  // Move semantics: remove this device token from every OTHER scope so it only has ONE active scope binding
+  const removedFromScopes = [];
+  try {
+    const allScopes = await getAllScopeKeys(env);
+    for (const otherScope of allScopes) {
+      if (otherScope === scopeKey) continue;
+      const otherBase = scopedDbBase(otherScope, env);
+      const utResp = await fetch(`${otherBase}/userTokens.json${qAuth}`);
+      if (!utResp.ok) continue;
+      const utMap = await utResp.json();
+      if (!utMap || typeof utMap !== "object") continue;
+      for (const [uKey, uVal] of Object.entries(utMap)) {
+        const arr = Array.isArray(uVal) ? uVal : (uVal && Array.isArray(uVal.tokens) ? uVal.tokens : null);
+        if (!arr) continue;
+        const nextArr = arr.filter((t) => t && t !== token && t.split(":")[0] !== prefix);
+        if (nextArr.length !== arr.length) {
+          removedFromScopes.push(otherScope);
+          if (nextArr.length === 0) {
+            await fetch(`${otherBase}/userTokens/${encodeURIComponent(uKey)}.json${qAuth}`, { method: "DELETE" });
+          } else {
+            const bodyObj = Array.isArray(uVal) ? nextArr : { ...uVal, tokens: nextArr };
+            await fetch(`${otherBase}/userTokens/${encodeURIComponent(uKey)}.json${qAuth}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(bodyObj),
+            });
+          }
+        }
+      }
+    }
+  } catch {}
+
   let tokens = [];
   try {
     const readResp = await fetch(`${base}/userTokens/${encodeURIComponent(safeKey)}.json${qAuth}`);
@@ -1246,15 +1280,14 @@ async function handleRegisterToken(request, env) {
     if (existing && typeof existing === "object" && Array.isArray(existing.tokens)) tokens = existing.tokens;
     else if (Array.isArray(existing)) tokens = existing;
   } catch {}
-  const prefix = token.split(":")[0];
-  tokens = tokens.filter((t) => t && t.split(":")[0] !== prefix);
+  tokens = tokens.filter((t) => t && t !== token && t.split(":")[0] !== prefix);
   tokens.push(token);
   const putResp = await fetch(`${base}/userTokens/${encodeURIComponent(safeKey)}.json${qAuth}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ tokens, newFilesEnabled }),
   });
-  return jsonResponse(request, { ok: putResp.ok, tokensCount: tokens.length });
+  return jsonResponse(request, { ok: putResp.ok, scopeKey, tokensCount: tokens.length, removedFromScopes });
 }
 
 async function handleDebugTokens(request, env) {
