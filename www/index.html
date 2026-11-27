@@ -11659,6 +11659,19 @@ window.enableNotifications = async function () {
                         const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
                         const subMap = { ...(parsed.subjectAdmins || {}), ...(cfgNode.subjectAdmins || {}) };
                         const escEmail = email.replace(/\./g, ',');
+                        const subs = [...new Set([...(Array.isArray(subMap[email]) ? subMap[email] : []), ...(Array.isArray(subMap[escEmail]) ? subMap[escEmail] : [])])];
+                        if (subs.length > 0) {
+                            results.push({
+                                scopeKey: sk,
+                                displayName: typeof formatScopeDisplayName === 'function' ? formatScopeDisplayName(sk) : sk,
+                                subjects: subs,
+                                config: parsed,
+                                database: parsed.database || {}
+                            });
+                        }
+                    } catch (e) {}
+                }));
+            } catch (e) {}
             window._teacherScopesCache = results;
             if (results.length > 0 && !results.some(r => r.scopeKey === window._teacherSelectedScopeKey)) {
                 const matchCur = results.find(r => r.scopeKey === curScopeKey) || results[0];
