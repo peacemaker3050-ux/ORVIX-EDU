@@ -6568,8 +6568,9 @@
                     </div>
 
                     <div class="form-group" style="margin-bottom: 12px;">
-                        <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Full Name</label>
+                        <label class="form-label" style="color: #cbd5e1; font-weight: 700; font-size: 12px; margin-bottom: 5px; display: block;">Full Name (English Letters Only)</label>
                         <input type="text" id="reg-name" class="form-input" placeholder="e.g. Ahmed Ali" oninput="window.validateRegistrationForm(); window.syncOrvixProfileEditsIfAuth && window.syncOrvixProfileEditsIfAuth();" style="border-radius: 10px; padding: 11px 12px; font-size: 13.5px; background: #111a2e; border: 1px solid rgba(148,163,184,0.18); color: #f8fafc; width: 100%;">
+                        <div id="reg-name-err" style="display: none; font-size: 11px; color: #f87171; margin-top: 4px;">Please write your name in English letters only (A-Z).</div>
                     </div>
 
                     <div class="form-group" style="margin-bottom: 12px;">
@@ -6705,6 +6706,18 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid rgba(148,163,184,0.14); padding-bottom: 12px;">
                 <h3 style="margin: 0; color: #f8fafc; font-size: 17px; font-weight: 800;" data-i18n="settings_title">إعدادات التنزيل والتخزين</h3>
                 <span onclick="window.closeOrvixSettings()" style="font-size: 22px; cursor: pointer; color: #94a3b8;">×</span>
+            </div>
+
+            <div id="settings-profile-photo-wrap" style="display: none; margin-bottom: 16px;">
+                <div style="font-size: 13px; font-weight: 700; color: var(--accent-primary, #93c5fd); margin-bottom: 10px;">Profile Photo</div>
+                <div style="display: flex; align-items: center; gap: 12px; background: #111a2e; border: 1px solid rgba(148,163,184,0.14); padding: 10px 12px; border-radius: 12px;">
+                    <div id="settings-photo-preview" style="width: 52px; height: 52px; border-radius: 50%; background: #0b1220; border: 1px solid rgba(148,163,184,0.22); overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;"></div>
+                    <div style="flex: 1; min-width: 0;">
+                        <div id="settings-photo-status" style="font-size: 12px; color: #cbd5e1; margin-bottom: 6px;">No profile photo set</div>
+                        <input type="file" id="settings-photo-input" accept="image/*" style="display: none;" onchange="window.onSettingsPhotoSelected(event)">
+                        <button id="settings-photo-btn" type="button" onclick="document.getElementById('settings-photo-input').click()" style="background: rgba(59,130,246,0.18); border: 1px solid rgba(59,130,246,0.38); color: #93c5fd; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 8px; cursor: pointer;">Add Photo</button>
+                    </div>
+                </div>
             </div>
 
             <div style="margin-bottom: 16px;">
@@ -7259,6 +7272,7 @@
             <div class="nav-item" id="nav-9" onclick="window.switchAdminTab(9)"><span>Chat</span></div>
             <div class="nav-item" id="nav-10" onclick="window.switchAdminTab(10)" style="display:none;"><span>Admins</span></div>
             <div class="nav-item" id="nav-11" onclick="window.switchAdminTab(11)" style="display:none;"><span>Audit</span></div>
+            <div class="nav-item" id="nav-12" onclick="window.switchAdminTab(12)" style="display:none;"><span>Users</span></div>
         </div>
         <div class="admin-content-wrapper">
             <div id="tab-settings" class="tab-content active">
@@ -7687,6 +7701,35 @@
                     <div id="admin-audit-list" style="display:flex;flex-direction:column;gap:8px;margin-top:12px;"></div>
                 </div>
             </div>
+            <div id="tab-users" class="tab-content" style="padding:14px 16px 32px;">
+                <div class="admin-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                        <div>
+                            <div class="admin-card-title" id="users-dir-title">Registered Users</div>
+                            <div class="admin-card-sub" id="users-dir-sub" style="margin-bottom:0;">Tap a student to view all stored details.</div>
+                        </div>
+                        <button type="button" class="btn-sm btn-edit" style="margin:0;" onclick="window.loadAdminUsersDirectory()">Refresh</button>
+                    </div>
+                    <div class="home-subjects-strip-wrap" style="border-radius:12px;border:1px solid rgba(148,163,184,0.14);margin-bottom:10px;padding:6px 8px;">
+                        <div class="home-subjects-strip" id="users-scope-strip"></div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+                        <span id="users-scope-count" style="font-size:12.5px;font-weight:700;color:#93c5fd;">0 registered</span>
+                        <button id="users-export-csv-btn" type="button" class="btn-sm btn-edit" style="margin:0;background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.4);color:#4ade80;" onclick="window.exportScopeUsersCsv()">Export to CSV</button>
+                    </div>
+                    <div id="users-directory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="orvix-user-detail-modal" class="modal-overlay" style="z-index: 1000010; display: none; align-items: center; justify-content: center; background: rgba(6,10,18,0.88);">
+        <div class="ui-modal-box" style="width: 420px; max-width: 92%; max-height: 84vh; overflow-y: auto; border-radius: 18px; border: 1px solid rgba(148,163,184,0.2); background: #0b1220; padding: 20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid rgba(148,163,184,0.14);padding-bottom:10px;">
+                <h3 style="margin:0;color:#f8fafc;font-size:16px;font-weight:800;">Student Details</h3>
+                <span onclick="document.getElementById('orvix-user-detail-modal').style.display='none'" style="font-size:22px;cursor:pointer;color:#94a3b8;">×</span>
+            </div>
+            <div id="orvix-user-detail-body" style="font-size:13px;color:#e2e8f0;display:flex;flex-direction:column;gap:8px;"></div>
         </div>
     </div>
 
@@ -8183,6 +8226,34 @@
             return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/></svg>`;
         }
 
+        function isValidEnglishName(name) {
+            const s = String(name || '').trim();
+            if (!s) return false;
+            if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(s)) return false;
+            return /^[A-Za-z][A-Za-z\s.'-]{1,}$/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= 2;
+        }
+
+        function transliterateArabicToLatin(str) {
+            const s = String(str || '').trim();
+            if (!s) return 'Unknown';
+            if (!/[\u0600-\u06FF]/.test(s)) return s;
+            const map = {
+                'ا':'a','أ':'a','إ':'e','آ':'a','ب':'b','ت':'t','ث':'th','ج':'g','ح':'h','خ':'kh',
+                'د':'d','ذ':'dh','ر':'r','ز':'z','س':'s','ش':'sh','ص':'s','ض':'d','ط':'t','ظ':'z',
+                'ع':'a','غ':'gh','ف':'f','ق':'q','ك':'k','ل':'l','م':'m','ن':'n','ه':'h','و':'w',
+                'ي':'y','ى':'a','ة':'a','ئ':'e','ؤ':'o','ء':'a','لا':'la'
+            };
+            const stripped = s.replace(/[\u064B-\u065F\u0670]/g, '');
+            let out = '';
+            for (let i = 0; i < stripped.length; i++) {
+                const two = stripped.slice(i, i + 2);
+                if (map[two]) { out += map[two]; i++; continue; }
+                const ch = stripped[i];
+                out += map[ch] !== undefined ? map[ch] : ch;
+            }
+            return out.replace(/\b[a-z]/g, c => c.toUpperCase()).trim() || s;
+        }
+
         function updateOrvixProfileUI() {
             const nameLabel = document.getElementById('orvix-user-name-label');
             const emailLabel = document.getElementById('orvix-user-email-label');
@@ -8191,7 +8262,10 @@
 
             if (orvixUser && orvixUser.verified) {
                 if (nameLabel) nameLabel.textContent = orvixUser.name || orvixUser.username || 'Student';
-                if (emailLabel) emailLabel.textContent = orvixUser.email || '';
+                if (emailLabel) {
+                    const meta = [orvixUser.email || '', orvixUser.phone || ''].filter(Boolean).join(' • ');
+                    emailLabel.textContent = meta;
+                }
                 if (avatarEl) {
                     if (orvixUser.photo) {
                         avatarEl.innerHTML = `<img src="${orvixUser.photo}" style="width:100%;height:100%;object-fit:cover;">`;
@@ -8299,6 +8373,12 @@
             if (!cur) return;
             const getVal = (id) => (document.getElementById(id)?.value || '').trim();
             const name = getVal('reg-name');
+            const nameErrEl = document.getElementById('reg-name-err');
+            if (name && !isValidEnglishName(name)) {
+                if (nameErrEl) nameErrEl.style.display = 'block';
+                return;
+            }
+            if (nameErrEl) nameErrEl.style.display = 'none';
             const email = getVal('reg-email').toLowerCase();
             const phone = getVal('reg-phone');
             const gender = getVal('reg-gender');
@@ -8322,28 +8402,38 @@
             saveOrvixUser(cur);
             updateOrvixProfileUI();
             if (window.updateAdminMenuVisibility) window.updateAdminMenuVisibility();
-            try {
-                const safeUser = (cur.username || cur.email.split('@')[0]).replace(/\./g, '_');
-                fetch(`${FIREBASE_DB_ROOT_URL}/orvix_students/${encodeURIComponent(safeUser)}.json`, {
-                    method: 'PATCH',
-                    body: JSON.stringify({
-                        name: cur.name,
-                        email: cur.email,
-                        phone: cur.phone || '',
-                        accountType: cur.accountType,
-                        gender: cur.gender || '',
-                        department: cur.department || '',
-                        program: cur.program || '',
-                        year: cur.year || '',
-                        lastActive: Date.now()
-                    })
-                }).catch(() => {});
-            } catch (e) {}
         };
 
-        window.saveOrvixProfileFromModal = function() {
+        window.saveOrvixProfileFromModal = async function() {
+            const name = (document.getElementById('reg-name')?.value || '').trim();
+            const nameErrEl = document.getElementById('reg-name-err');
+            if (!isValidEnglishName(name)) {
+                if (nameErrEl) nameErrEl.style.display = 'block';
+                return;
+            }
             window.syncOrvixProfileEditsIfAuth();
-            showToast('Profile saved', 'success');
+            const cur = orvixUser || loadOrvixUser();
+            if (cur && cur.email) {
+                try {
+                    await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/auth/update-profile', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            email: cur.email,
+                            password: cur.password || '',
+                            updates: {
+                                name: cur.name,
+                                phone: cur.phone || '',
+                                accountType: cur.accountType || 'student',
+                                gender: cur.gender || '',
+                                department: cur.department || '',
+                                program: cur.program || '',
+                                year: cur.year || ''
+                            }
+                        })
+                    });
+                } catch (e) {}
+            }
             window.closeOrvixAuthModal();
         };
 
@@ -8424,8 +8514,12 @@
             const dept = document.getElementById('reg-department')?.value || '';
             const prog = document.getElementById('reg-program')?.value || '';
             const year = document.getElementById('reg-year')?.value || '';
+            const nameErrEl = document.getElementById('reg-name-err');
             const errEl = document.getElementById('reg-email-err');
             const btn = document.getElementById('reg-submit-btn');
+
+            const nameValid = isValidEnglishName(name);
+            if (nameErrEl) nameErrEl.style.display = (name.length > 0 && !nameValid) ? 'block' : 'none';
 
             const emailValid = /^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email);
             if (errEl) errEl.style.display = (email.length > 0 && !emailValid) ? 'block' : 'none';
@@ -8433,7 +8527,7 @@
             const isTeacher = window._regAccountType === 'teacher';
             const isBasic = dept === 'Department of Basic Engineering Sciences';
             const academicValid = isTeacher ? true : Boolean(dept && (isBasic || (prog && year)));
-            const allValid = Boolean(name && emailValid && pass.length >= 6 && gender && academicValid);
+            const allValid = Boolean(nameValid && emailValid && pass.length >= 6 && gender && academicValid);
 
             if (btn) {
                 btn.disabled = !allValid;
@@ -8635,7 +8729,7 @@
             if (typeof window.updateOfflineBadgeCount === 'function') window.updateOfflineBadgeCount();
         };
 
-        window.orvixCompleteRegistration = function(skipPhoto) {
+        window.orvixCompleteRegistration = async function(skipPhoto) {
             const photo = skipPhoto ? '' : (pendingOrvixAuth.photo || '');
             const isTeacher = pendingOrvixAuth.accountType === 'teacher';
             const isBasic = pendingOrvixAuth.department === 'Department of Basic Engineering Sciences';
@@ -8660,34 +8754,27 @@
                 photo: photo,
                 verified: true,
                 scope: scope,
+                scopeKey: buildScopeKey(scope),
                 registeredAt: Date.now()
             };
-            saveOrvixUser(userObj);
 
+            try {
+                const resp = await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(userObj)
+                });
+                const resData = await resp.json().catch(() => ({}));
+                if (resp.ok && resData.ok && resData.user) {
+                    Object.assign(userObj, resData.user);
+                }
+            } catch (e) {}
+
+            saveOrvixUser(userObj);
             saveScope(scope);
             applyScopeRuntime(scope);
 
-            const safeUser = pendingOrvixAuth.username.replace(/\./g, '_');
-            fetch(`${FIREBASE_DB_ROOT_URL}/orvix_students/${encodeURIComponent(safeUser)}.json`, {
-                method: 'PUT',
-                body: JSON.stringify({
-                    name: userObj.name,
-                    email: userObj.email,
-                    phone: userObj.phone || '',
-                    accountType: userObj.accountType,
-                    password: userObj.password,
-                    gender: userObj.gender,
-                    department: userObj.department,
-                    program: userObj.program,
-                    year: userObj.year,
-                    scopeKey: buildScopeKey(scope),
-                    scope: scope,
-                    lastActive: Date.now()
-                })
-            }).catch(() => {});
-
             document.getElementById('orvix-auth-overlay').style.display = 'none';
-            showToast(`Welcome, ${userObj.name}`, 'success');
             window.startAuthenticatedSession();
         };
 
@@ -8710,28 +8797,32 @@
                 setLoginErr('Please enter your password.');
                 return;
             }
-            const username = email.split('@')[0];
-            const safeUser = username.replace(/\./g, '_');
             try {
-                const resp = await fetch(`${FIREBASE_DB_ROOT_URL}/orvix_students/${encodeURIComponent(safeUser)}.json`);
-                const data = await resp.json();
-                if (!data || data.password !== password) {
-                    setLoginErr('Invalid email or password.');
+                const resp = await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const resData = await resp.json().catch(() => ({}));
+                if (!resp.ok || !resData.ok || !resData.user) {
+                    setLoginErr(resData.error || 'Invalid email or password.');
                     return;
                 }
+                const data = resData.user;
+                const username = data.username || email.split('@')[0];
                 const userObj = {
                     name: data.name || username,
                     username,
                     email: data.email || email,
                     phone: data.phone || '',
-                    password,
+                    password: data.password || password,
                     gender: data.gender || 'male',
                     accountType: data.accountType || 'student',
                     department: data.department || '',
                     program: data.program || '',
                     year: data.year || '',
                     role: data.role || (isOwnerEmail ? 'admin' : ''),
-                    photo: '',
+                    photo: data.photo || '',
                     verified: true,
                     scope: data.scope || APP_SCOPE
                 };
@@ -8741,10 +8832,9 @@
                     applyScopeRuntime(data.scope);
                 }
                 document.getElementById('orvix-auth-overlay').style.display = 'none';
-                showToast(`Signed in as ${userObj.name}`, 'success');
                 window.startAuthenticatedSession();
             } catch (e) {
-                showToast('Network error while signing in.', 'error');
+                setLoginErr('Network error while signing in.');
             }
         };
 
@@ -8834,8 +8924,22 @@
                 window.applyPersonalAccent(cur);
             }
 
+            const photoWrap = document.getElementById('settings-profile-photo-wrap');
+            const photoPrev = document.getElementById('settings-photo-preview');
+            const photoBtn = document.getElementById('settings-photo-btn');
+            const photoStatus = document.getElementById('settings-photo-status');
+            const isAuthed = Boolean(orvixUser && orvixUser.verified);
+            if (photoWrap) photoWrap.style.display = isAuthed ? 'block' : 'none';
+            if (isAuthed && photoPrev) {
+                photoPrev.innerHTML = orvixUser.photo
+                    ? `<img src="${orvixUser.photo}" style="width:100%;height:100%;object-fit:cover;">`
+                    : getGenderDefaultAvatarSvg(orvixUser.gender);
+            }
+            if (photoBtn) photoBtn.textContent = (isAuthed && orvixUser.photo) ? 'Change Photo' : 'Add Photo';
+            if (photoStatus) photoStatus.textContent = (isAuthed && orvixUser.photo) ? 'Profile photo saved' : 'No profile photo set';
+
             const signOutBtn = document.getElementById('settings-signout-btn');
-            if (signOutBtn) signOutBtn.style.display = (orvixUser && orvixUser.verified) ? 'block' : 'none';
+            if (signOutBtn) signOutBtn.style.display = isAuthed ? 'block' : 'none';
 
             document.getElementById('set-auto-dl').checked = window.orvixSettings.autoDownload;
             document.getElementById('set-wifi-only').checked = window.orvixSettings.wifiOnly;
@@ -8846,6 +8950,53 @@
             if (typeof window.refreshSettingsDownloadSummary === 'function') window.refreshSettingsDownloadSummary();
 
             modal.style.display = 'flex';
+        };
+
+        window.onSettingsPhotoSelected = function(event) {
+            const inputEl = event?.target;
+            const file = inputEl?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = async function() {
+                    const size = 256;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size; canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    const minDim = Math.min(img.width, img.height);
+                    const sx = (img.width - minDim) / 2;
+                    const sy = (img.height - minDim) / 2;
+                    ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                    const cur = orvixUser || loadOrvixUser();
+                    if (cur) {
+                        cur.photo = dataUrl;
+                        saveOrvixUser(cur);
+                        updateOrvixProfileUI();
+                        const prev = document.getElementById('settings-photo-preview');
+                        const btn = document.getElementById('settings-photo-btn');
+                        const status = document.getElementById('settings-photo-status');
+                        if (prev) prev.innerHTML = `<img src="${dataUrl}" style="width:100%;height:100%;object-fit:cover;">`;
+                        if (btn) btn.textContent = 'Change Photo';
+                        if (status) status.textContent = 'Profile photo saved';
+                        try {
+                            await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/auth/update-profile', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    email: cur.email,
+                                    password: cur.password || '',
+                                    updates: { photo: dataUrl }
+                                })
+                            });
+                        } catch (err) {}
+                    }
+                    if (inputEl) inputEl.value = '';
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
         };
 
         // Casio fx-991EX Scientific Calculator Engine
@@ -10804,6 +10955,53 @@
             modal.style.display = 'flex';
         };
 
+        window.onSettingsPhotoSelected = function(event) {
+            const inputEl = event?.target;
+            const file = inputEl?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = async function() {
+                    const size = 256;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size; canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+                    const minDim = Math.min(img.width, img.height);
+                    const sx = (img.width - minDim) / 2;
+                    const sy = (img.height - minDim) / 2;
+                    ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                    const cur = orvixUser || loadOrvixUser();
+                    if (cur) {
+                        cur.photo = dataUrl;
+                        saveOrvixUser(cur);
+                        updateOrvixProfileUI();
+                        const prev = document.getElementById('settings-photo-preview');
+                        const btn = document.getElementById('settings-photo-btn');
+                        const status = document.getElementById('settings-photo-status');
+                        if (prev) prev.innerHTML = `<img src="${dataUrl}" style="width:100%;height:100%;object-fit:cover;">`;
+                        if (btn) btn.textContent = 'Change Photo';
+                        if (status) status.textContent = 'Profile photo saved';
+                        try {
+                            await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/auth/update-profile', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    email: cur.email,
+                                    password: cur.password || '',
+                                    updates: { photo: dataUrl }
+                                })
+                            });
+                        } catch (err) {}
+                    }
+                    if (inputEl) inputEl.value = '';
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
         window.closeOfflineFilesModal = function() {
             const modal = document.getElementById('orvix-offline-files-modal');
             if (modal) modal.style.display = 'none';
@@ -11086,6 +11284,195 @@ window.enableNotifications = async function () {
         window.logAdminAudit = function (auditAction, target, details, restoreData) {
             adminAuditApi({ action: 'log', auditAction, target, details, restoreData: restoreData || null }).catch(() => {});
         };
+        window._usersDirCache = null;
+        window._usersDirSelectedScope = '';
+
+        window.loadAdminUsersDirectory = async function () {
+            const listEl = document.getElementById('users-directory-list');
+            const stripEl = document.getElementById('users-scope-strip');
+            const countEl = document.getElementById('users-scope-count');
+            const titleEl = document.getElementById('users-dir-title');
+            if (!listEl) return;
+            listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:14px;">Loading registered users...</div>';
+            try {
+                let idToken = '';
+                if (typeof auth !== 'undefined' && auth && auth.currentUser) {
+                    try { idToken = await auth.currentUser.getIdToken(true); } catch (e) {}
+                }
+                const activeUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
+                const scopeKey = (typeof buildScopeKey === 'function' && APP_SCOPE) ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
+                const resp = await fetch('https://orvix-unibot-api.love0live0life0alone.workers.dev/admin/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        scopeKey,
+                        idToken,
+                        adminEmail: activeUser?.email || '',
+                        adminPassword: activeUser?.password || ''
+                    })
+                });
+                const res = await resp.json().catch(() => ({}));
+                if (!resp.ok || !res.ok) throw new Error(res.error || `HTTP ${resp.status}`);
+                const scopes = Array.isArray(res.scopes) ? res.scopes : [];
+                window._usersDirCache = scopes;
+                if (titleEl) titleEl.textContent = `Registered Users (${res.totalCount || 0} total)`;
+                if (!window._usersDirSelectedScope || !scopes.some(s => s.scopeKey === window._usersDirSelectedScope)) {
+                    const matchCur = scopes.find(s => s.scopeKey === scopeKey) || scopes[0];
+                    window._usersDirSelectedScope = matchCur ? matchCur.scopeKey : '';
+                }
+                if (stripEl) {
+                    stripEl.innerHTML = '';
+                    scopes.forEach(sc => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'subject-pill-btn' + (sc.scopeKey === window._usersDirSelectedScope ? ' active' : '');
+                        btn.textContent = `${sc.displayName} (${sc.count})`;
+                        btn.onclick = () => {
+                            window._usersDirSelectedScope = sc.scopeKey;
+                            window.renderUsersDirectoryScope();
+                        };
+                        stripEl.appendChild(btn);
+                    });
+                }
+                window.renderUsersDirectoryScope();
+            } catch (e) {
+                listEl.innerHTML = `<div style="font-size:12px;color:#f87171;text-align:center;padding:14px;">${escapeHtmlText(e.message || 'Failed to load users')}</div>`;
+                if (countEl) countEl.textContent = '0 registered';
+            }
+        };
+
+        window.renderUsersDirectoryScope = function () {
+            const scopes = Array.isArray(window._usersDirCache) ? window._usersDirCache : [];
+            const stripEl = document.getElementById('users-scope-strip');
+            if (stripEl) {
+                Array.from(stripEl.children).forEach((btn, idx) => {
+                    const sc = scopes[idx];
+                    if (sc) btn.className = 'subject-pill-btn' + (sc.scopeKey === window._usersDirSelectedScope ? ' active' : '');
+                });
+            }
+            const curScope = scopes.find(s => s.scopeKey === window._usersDirSelectedScope) || scopes[0];
+            const listEl = document.getElementById('users-directory-list');
+            const countEl = document.getElementById('users-scope-count');
+            if (!listEl) return;
+            if (!curScope) {
+                listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:14px;">No scopes found.</div>';
+                if (countEl) countEl.textContent = '0 registered';
+                return;
+            }
+            const sortedUsers = (curScope.users || []).map(u => {
+                const engName = transliterateArabicToLatin(u.name || u.username || u.email || 'Unknown');
+                return { ...u, _displayNameEn: engName };
+            }).sort((a, b) => a._displayNameEn.localeCompare(b._displayNameEn, 'en', { sensitivity: 'base' }));
+
+            if (countEl) countEl.textContent = `${sortedUsers.length} registered in ${curScope.displayName}`;
+            listEl.innerHTML = '';
+            if (!sortedUsers.length) {
+                listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;text-align:center;padding:14px;">No registered users in this scope yet.</div>';
+                return;
+            }
+            sortedUsers.forEach(u => {
+                const row = document.createElement('div');
+                row.className = 'data-item';
+                row.style.cssText = 'display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:0;';
+                const avatar = document.createElement('div');
+                avatar.style.cssText = 'width:38px;height:38px;border-radius:50%;background:#111a2e;border:1px solid rgba(148,163,184,0.22);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;';
+                avatar.innerHTML = u.photo
+                    ? `<img src="${u.photo}" style="width:100%;height:100%;object-fit:cover;">`
+                    : getGenderDefaultAvatarSvg(u.gender);
+                const info = document.createElement('div');
+                info.style.cssText = 'flex:1;min-width:0;';
+                info.innerHTML = `<div style="font-size:13.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlText(u._displayNameEn)}</div>`
+                    + `<div style="font-size:11.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtmlText(u.email || '')}</div>`;
+                row.appendChild(avatar);
+                row.appendChild(info);
+                row.onclick = () => window.openStudentDetailModal(u);
+                listEl.appendChild(row);
+            });
+        };
+
+        window.openStudentDetailModal = function (u) {
+            const modal = document.getElementById('orvix-user-detail-modal');
+            const body = document.getElementById('orvix-user-detail-body');
+            if (!modal || !body || !u) return;
+            const fields = [
+                ['Name (English)', u._displayNameEn || transliterateArabicToLatin(u.name || '')],
+                ['Stored Name', u.name || '—'],
+                ['Email', u.email || '—'],
+                ['Phone', u.phone || '—'],
+                ['Account Type', u.accountType || 'student'],
+                ['Gender', u.gender || '—'],
+                ['Department', u.department || '—'],
+                ['Program', u.program || '—'],
+                ['Academic Year', u.year || '—'],
+                ['Scope Key', u.scopeKey || '—'],
+                ['Registered At', u.registeredAt ? new Date(u.registeredAt).toLocaleString() : '—'],
+                ['Last Active', u.lastActive ? new Date(u.lastActive).toLocaleString() : '—']
+            ];
+            const photoHtml = `<div style="display:flex;justify-content:center;margin-bottom:8px;"><div style="width:72px;height:72px;border-radius:50%;overflow:hidden;background:#111a2e;border:1px solid rgba(148,163,184,0.24);display:flex;align-items:center;justify-content:center;">${u.photo ? `<img src="${u.photo}" style="width:100%;height:100%;object-fit:cover;">` : getGenderDefaultAvatarSvg(u.gender)}</div></div>`;
+            body.innerHTML = photoHtml + fields.map(([k, v]) =>
+                `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 10px;background:#111a2e;border-radius:8px;border:1px solid rgba(148,163,184,0.12);"><span style="color:#94a3b8;font-weight:700;">${escapeHtmlText(k)}</span><span style="color:#f8fafc;text-align:right;word-break:break-all;">${escapeHtmlText(String(v))}</span></div>`
+            ).join('');
+            modal.style.display = 'flex';
+        };
+
+        window.exportScopeUsersCsv = async function () {
+            const scopes = Array.isArray(window._usersDirCache) ? window._usersDirCache : [];
+            const curScope = scopes.find(s => s.scopeKey === window._usersDirSelectedScope) || scopes[0];
+            if (!curScope) return;
+            const users = (curScope.users || []).map(u => ({
+                ...u,
+                _displayNameEn: transliterateArabicToLatin(u.name || u.username || u.email || '')
+            })).sort((a, b) => a._displayNameEn.localeCompare(b._displayNameEn, 'en', { sensitivity: 'base' }));
+
+            const cols = ['englishName', 'name', 'email', 'phone', 'accountType', 'gender', 'department', 'program', 'year', 'scopeKey', 'registeredAt', 'lastActive'];
+            const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+            const lines = [cols.join(',')];
+            users.forEach(u => {
+                lines.push([
+                    u._displayNameEn,
+                    u.name || '',
+                    u.email || '',
+                    u.phone || '',
+                    u.accountType || 'student',
+                    u.gender || '',
+                    u.department || '',
+                    u.program || '',
+                    u.year || '',
+                    u.scopeKey || curScope.scopeKey,
+                    u.registeredAt ? new Date(u.registeredAt).toISOString() : '',
+                    u.lastActive ? new Date(u.lastActive).toISOString() : ''
+                ].map(escCsv).join(','));
+            });
+            const csvText = '\uFEFF' + lines.join('\r\n');
+            const safeFile = `users_${(curScope.displayName || curScope.scopeKey).replace(/[^a-zA-Z0-9_-]+/g, '_')}.csv`;
+
+            const storage = window.Capacitor?.Plugins?.UniBotStorage;
+            if (storage && typeof storage.saveToDownloads === 'function') {
+                try {
+                    const fs = window.Capacitor?.Plugins?.Filesystem;
+                    if (fs) {
+                        const rel = 'orvix_files/' + safeFile;
+                        await fs.mkdir({ path: 'orvix_files', directory: 'DATA', recursive: true }).catch(() => {});
+                        const b64 = btoa(unescape(encodeURIComponent(csvText)));
+                        await fs.writeFile({ path: rel, data: b64, directory: 'DATA' });
+                        await storage.saveToDownloads({ relPath: rel, fileName: safeFile, mimeType: 'text/csv' });
+                    }
+                } catch (e) {}
+            }
+            const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = safeFile;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            const subEl = document.getElementById('users-dir-sub');
+            if (subEl) subEl.textContent = `Exported ${users.length} users to ${safeFile}`;
+            return { fileName: safeFile, count: users.length };
+        };
+
         window.loadAdminAuditLog = async function () {
             const listEl = document.getElementById('admin-audit-list');
             if (!listEl) return;
@@ -11308,422 +11695,6 @@ window.enableNotifications = async function () {
                         btn.textContent = sub;
                         btn.onclick = () => window.adminSelectSubject(sub);
                         if (!isRestricted) {
-                            attachLongPress(btn, () => window.deleteAdminSubject(sub));
-                        }
-                        stripEl.appendChild(btn);
-                    });
-                }
-            }
-
-            // 2. Doctors Panel
-            const docListEl = document.getElementById('admin-doc-list');
-            const addDocRow = document.getElementById('admin-add-doc-row');
-            if (addDocRow) addDocRow.style.display = curSub ? 'flex' : 'none';
-            const doctors = (curSub && database[curSub] && Array.isArray(database[curSub].doctors)) ? database[curSub].doctors : [];
-            if (docListEl) {
-                docListEl.innerHTML = '';
-                if (!curSub) {
-                    docListEl.innerHTML = '<div class="home-col-empty">Select a subject</div>';
-                } else if (doctors.length === 0) {
-                    docListEl.innerHTML = '<div class="home-col-empty">No doctors yet</div>';
-                } else {
-                    doctors.forEach(doc => {
-                        const row = document.createElement('div');
-                        row.className = 'home-split-item' + (curDoc === doc ? ' active' : '');
-                        row.style.justifyContent = 'space-between';
-                        const lbl = document.createElement('span');
-                        lbl.className = 'home-split-item-label';
-                        lbl.dir = adminTextDir(doc);
-                        lbl.textContent = doc;
-                        row.onclick = () => window.adminSelectDoctor(doc);
-                        attachLongPress(row, () => window.deleteAdminDoctor(doc));
-                        row.appendChild(lbl);
-                        docListEl.appendChild(row);
-                    });
-                }
-            }
-
-            // 3. Folders Panel
-            const secListEl = document.getElementById('admin-sec-list');
-            const secTitleEl = document.getElementById('admin-sec-title');
-            const secBackEl = document.getElementById('admin-sec-back');
-            const addFolderRow = document.getElementById('admin-add-folder-row');
-            if (secTitleEl) secTitleEl.textContent = folderStack.length > 0 ? folderStack[folderStack.length - 1] : 'Folders';
-            if (secBackEl) secBackEl.style.display = folderStack.length > 0 ? 'inline-block' : 'none';
-            if (addFolderRow) addFolderRow.style.display = (curSub && curDoc) ? 'flex' : 'none';
-
-            let currentItems = [];
-            if (curSub && curDoc && database[curSub] && database[curSub][curDoc]) {
-                currentItems = getAdminCurrentContent();
-            }
-            const folders = Array.isArray(currentItems) ? currentItems.filter(it => it && it.type === 'folder') : [];
-            const files = Array.isArray(currentItems) ? currentItems.filter(it => it && it.type !== 'folder') : [];
-
-            if (secListEl) {
-                secListEl.innerHTML = '';
-                const shouldCollapseForFiles = isTeacherLayout && folderStack.length > 0 && folders.length === 0;
-                if (shouldCollapseForFiles) {
-                    secListEl.style.display = 'none';
-                } else {
-                    secListEl.style.display = isTeacherLayout ? 'grid' : '';
-                    if (isTeacherLayout) {
-                        secListEl.style.gridTemplateColumns = '1fr 1fr';
-                        secListEl.style.gap = '6px';
-                        secListEl.style.maxHeight = '196px';
-                        secListEl.style.overflowY = 'auto';
-                    } else {
-                        secListEl.style.gridTemplateColumns = '';
-                        secListEl.style.gap = '';
-                        secListEl.style.maxHeight = '190px';
-                    }
-                    if (!curDoc) {
-                        secListEl.innerHTML = '<div class="home-col-empty" style="grid-column:1/-1;">Select a doctor</div>';
-                    } else if (folders.length === 0) {
-                        secListEl.innerHTML = '<div class="home-col-empty" style="grid-column:1/-1;">No folders here</div>';
-                    } else {
-                        folders.forEach(folder => {
-                            const row = document.createElement('div');
-                            row.className = 'home-split-item';
-                            row.style.justifyContent = 'space-between';
-                            const lbl = document.createElement('span');
-                            lbl.className = 'home-split-item-label';
-                            lbl.dir = adminTextDir(folder.name);
-                            lbl.textContent = `📂 ${folder.name}`;
-                            row.onclick = () => window.adminSelectFolder(folder.name);
-                            attachLongPress(row, () => window.deleteAdminFolder(folder.name));
-                            row.appendChild(lbl);
-                            secListEl.appendChild(row);
-                        });
-                    }
-                }
-            }
-
-            // 4. Upload Target Label
-            const targetLbl = document.getElementById('admin-upload-target-label');
-            if (targetLbl) {
-                targetLbl.textContent = curDoc
-                    ? `Target: ${[curSub, curDoc, ...folderStack].join(' › ')}`
-                    : 'Select a subject, doctor, and folder above to upload.';
-            }
-
-            // 5. Files List Below Upload Area (for delete management)
-            const filesListEl = document.getElementById('admin-files-list');
-            if (filesListEl) {
-                filesListEl.innerHTML = '';
-                if (!curDoc) {
-                    filesListEl.innerHTML = '<div style="font-size:12px;color:#64748b;">Select a doctor/folder to view files.</div>';
-                } else if (files.length === 0) {
-                    filesListEl.innerHTML = '<div style="font-size:12px;color:#64748b;">No files in this folder.</div>';
-                } else {
-                    files.forEach(f => {
-                        const row = document.createElement('div');
-                        row.className = 'data-item';
-                        row.style.marginBottom = '0';
-                        const nameEl = document.createElement('span');
-                        nameEl.className = 'data-name';
-                        nameEl.dir = adminTextDir(f.name);
-                        nameEl.textContent = f.name;
-                        attachLongPress(row, () => window.deleteAdminFile(f.name));
-                        row.appendChild(nameEl);
-                        filesListEl.appendChild(row);
-                    });
-                }
-            }
-        }
-
-        window.adminSelectSubject = function (sub) {
-            adminNavStack = [sub];
-            renderAdminDataView();
-        };
-        window.adminSelectDoctor = function (doc) {
-            if (!adminNavStack[0]) return;
-            adminNavStack = [adminNavStack[0], doc];
-            renderAdminDataView();
-        };
-        window.adminSelectFolder = function (folderName) {
-            if (adminNavStack.length < 2) return;
-            adminNavStack.push(folderName);
-            renderAdminDataView();
-        };
-        window.adminPopFolder = function () {
-            if (adminNavStack.length > 2) {
-                adminNavStack.pop();
-                renderAdminDataView();
-            }
-        };
-        window.adminCreateSubject = function () {
-            if (getAdminSubjects() !== null) return;
-            const inp = document.getElementById('admin-new-subject-input');
-            const name = (inp ? inp.value : '').trim();
-            if (!name || database[name]) return;
-            database[name] = { doctors: [] };
-            inp.value = '';
-            adminNavStack = [name];
-            saveConfigToBin(CONFIG);
-            logAdminAudit('ADD_SUBJECT', name, `Created subject "${name}"`);
-            renderAdminDataView();
-        };
-        window.adminCreateDoctor = function () {
-            const sub = adminNavStack[0];
-            if (!sub) return;
-            const allowed = getAdminSubjects();
-            if (allowed && !allowed.includes(sub)) return;
-            const inp = document.getElementById('admin-new-doc-input');
-            const name = (inp ? inp.value : '').trim();
-            if (!name) return;
-            if (!database[sub]) database[sub] = { doctors: [] };
-            if (database[sub].doctors.includes(name)) return;
-            database[sub].doctors.push(name);
-            database[sub][name] = { root: [] };
-            inp.value = '';
-            adminNavStack = [sub, name];
-            saveConfigToBin(CONFIG);
-            logAdminAudit('ADD_DOCTOR', `${sub} › ${name}`, `Added doctor "${name}" to ${sub}`);
-            renderAdminDataView();
-        };
-        window.adminCreateFolder = function () {
-            if (adminNavStack.length < 2) return;
-            adminAddType = 'folder';
-            window.addAdminDataItem();
-        };
-        window.adminUploadCurrentFile = function () {
-            if (adminNavStack.length < 2) return;
-            adminAddType = 'file';
-            window.addAdminDataItem();
-        };
-        window.deleteAdminSubject = function (sub) {
-            if (getAdminSubjects() !== null) return;
-            showConfirmModal('Delete Subject', `Delete "${sub}" and all its contents?`, (ok) => {
-                if (!ok) return;
-                const snapshot = JSON.parse(JSON.stringify(database[sub] || { doctors: [] }));
-                delete database[sub];
-                if (adminNavStack[0] === sub) adminNavStack = [];
-                saveConfigToBin(CONFIG);
-                logAdminAudit('DELETE_SUBJECT', sub, `Deleted subject "${sub}"`, { kind: 'subject', subject: sub, payload: snapshot });
-                renderAdminDataView();
-                initSearchEngine();
-            });
-        };
-        window.deleteAdminDoctor = function (doc) {
-            const sub = adminNavStack[0];
-            if (!sub || !database[sub]) return;
-            const allowed = getAdminSubjects();
-            if (allowed && !allowed.includes(sub)) return;
-            showConfirmModal('Delete Doctor', `Delete "${doc}" from ${sub}?`, (ok) => {
-                if (!ok) return;
-                const snapshot = JSON.parse(JSON.stringify(database[sub][doc] || { root: [] }));
-                database[sub].doctors = (database[sub].doctors || []).filter(d => d !== doc);
-                delete database[sub][doc];
-                if (adminNavStack[1] === doc) adminNavStack = [sub];
-                saveConfigToBin(CONFIG);
-                logAdminAudit('DELETE_DOCTOR', `${sub} › ${doc}`, `Deleted doctor "${doc}" from ${sub}`, { kind: 'doctor', subject: sub, doctor: doc, payload: snapshot });
-                renderAdminDataView();
-                initSearchEngine();
-            });
-        };
-        window.deleteAdminFolder = function (folderName) {
-            const sub = adminNavStack[0];
-            const doc = adminNavStack[1];
-            const allowed = getAdminSubjects();
-            if (allowed && !allowed.includes(sub)) return;
-            showConfirmModal('Delete Folder', `Delete folder "${folderName}" and its contents?`, (ok) => {
-                if (!ok) return;
-                const list = getAdminCurrentContent();
-                const idx = list.findIndex(it => it && it.type === 'folder' && it.name === folderName);
-                let snapshot = null;
-                if (idx !== -1) { snapshot = JSON.parse(JSON.stringify(list[idx])); list.splice(idx, 1); }
-                saveConfigToBin(CONFIG);
-                if (snapshot) logAdminAudit('DELETE_FOLDER', `${sub} › ${doc} › ${folderName}`, `Deleted folder "${folderName}"`, { kind: 'folder', subject: sub, doctor: doc, folderPath: adminNavStack.slice(2), payload: snapshot });
-                renderAdminDataView();
-                initSearchEngine();
-            });
-        };
-        window.deleteAdminFile = function (fileName) {
-            const sub = adminNavStack[0];
-            const doc = adminNavStack[1];
-            const allowed = getAdminSubjects();
-            if (allowed && !allowed.includes(sub)) return;
-            showConfirmModal('Delete File', `Delete file "${fileName}"?`, (ok) => {
-                if (!ok) return;
-                const list = getAdminCurrentContent();
-                const idx = list.findIndex(it => it && it.type !== 'folder' && it.name === fileName);
-                let snapshot = null;
-                if (idx !== -1) { snapshot = JSON.parse(JSON.stringify(list[idx])); list.splice(idx, 1); }
-                saveConfigToBin(CONFIG);
-                if (snapshot) logAdminAudit('DELETE_FILE', `${[sub, doc, ...adminNavStack.slice(2), fileName].join(' › ')}`, `Deleted file "${fileName}"`, { kind: 'file', subject: sub, doctor: doc, folderPath: adminNavStack.slice(2), payload: snapshot });
-                renderAdminDataView();
-                initSearchEngine();
-            });
-        };
-        window.adminNavTo = function (index) { if (index === -1) adminNavStack = []; else adminNavStack = adminNavStack.slice(0, index + 1); renderAdminDataView(); }
-        window.setAddType = function (type, el) {
-            adminAddType = type; document.querySelectorAll('.radio-label').forEach(l => l.classList.remove('active')); el.classList.add('active'); document.getElementById('file-link-input-group').style.display = type === 'file' ? 'block' : 'none';
-            document.getElementById('new-item-name').style.display = type === 'folder' ? 'block' : 'none';
-        }
-        let sameNameEnabled = true;
-        window.toggleSameName = function () { sameNameEnabled = !sameNameEnabled; const toggle = document.getElementById('same-name-toggle'); const knob = document.getElementById('same-name-knob'); const renameGroup = document.getElementById('rename-input-group'); if (sameNameEnabled) { toggle.style.background = '#3b82f6'; knob.style.left = '22px'; renameGroup.style.display = 'none'; } else { toggle.style.background = '#334155'; knob.style.left = '2px'; renameGroup.style.display = 'block'; } };
-        document.getElementById('same-name-toggle').style.background = '#3b82f6';
-        document.getElementById('same-name-knob').style.left = '22px';
-
-        window.addAdminDataItem = async function () {
-            const allowedSubjects = getAdminSubjects();
-            if (allowedSubjects && (adminNavStack.length === 0 || !allowedSubjects.includes(adminNavStack[0]))) {
-                return;
-            }
-            const nameInput = document.getElementById('new-item-name');
-            const fileInput = document.getElementById('new-item-file');
-            const progressEl = document.getElementById('upload-progress');
-            const name = nameInput.value.trim();
-
-            // Subject or Doctor level — no file needed
-            if (adminNavStack.length === 0) {
-                if (!name) return showToast("Please enter a name", "error");
-                if (database[name]) return showToast("Subject exists", "error");
-                database[name] = { doctors: [] };
-                saveConfigToBin(CONFIG);
-                logAdminAudit('ADD_SUBJECT', name, `Created subject "${name}"`);
-                renderAdminDataView();
-                nameInput.value = '';
-                return;
-            }
-            if (adminNavStack.length === 1) {
-                if (!name) return showToast("Please enter a name", "error");
-                const sub = adminNavStack[0];
-                if (!database[sub]) database[sub] = { doctors: [] };
-                if (database[sub].doctors.includes(name)) return showToast("Doctor exists", "error");
-                database[sub].doctors.push(name);
-                database[sub][name] = { root: [] };
-                saveConfigToBin(CONFIG);
-                logAdminAudit('ADD_DOCTOR', `${sub} › ${name}`, `Added doctor "${name}" to ${sub}`);
-                renderAdminDataView();
-                nameInput.value = '';
-                return;
-            }
-
-            // File/Folder level
-            if (adminAddType === 'folder') {
-                if (!name) return showToast("Please enter a name", "error");
-                const currentList = getAdminCurrentContent();
-                if (currentList.find(i => i.name === name)) return showToast("Folder exists", "error");
-                const newFolder = { id: Date.now().toString(36), name: name, ts: Date.now(), type: 'folder', children: [] };
-                currentList.push(newFolder);
-                saveConfigToBin(CONFIG);
-                logAdminAudit('ADD_FOLDER', `${adminNavStack.join(' › ')} › ${name}`, `Created folder "${name}"`);
-                renderAdminDataView();
-                nameInput.value = '';
-                initSearchEngine();
-                return;
-            }
-
-            // File upload
-            const file = fileInput.files[0];
-            if (!file) return showToast("Please select a file", "error");
-            const fileName = sameNameEnabled ? file.name : (document.getElementById('new-item-rename').value.trim() || file.name);
-
-            try {
-                progressEl.style.display = 'block';
-                progressEl.innerText = 'Uploading to Google Drive...';
-
-                const RAILWAY_URL = 'https://orvix-unibot-api.love0live0life0alone.workers.dev';
-                const subject = adminNavStack[0] || '';
-                const doctor = adminNavStack[1] || '';
-
-                const formData = new FormData();
-                formData.append('file', file, fileName);
-                formData.append('subject', subject);
-                formData.append('doctor', doctor);
-                const scopeKey = APP_SCOPE ? buildScopeKey(APP_SCOPE) : 'ميكانيكا__second__term2';
-                formData.append('scopeKey', scopeKey);
-                const folderPath = adminNavStack.slice(2).join('/');
-                formData.append('folder_path', folderPath);
-                formData.append('notify', 'true');
-                if (typeof auth !== 'undefined' && auth && auth.currentUser) {
-                    try {
-                        const idToken = await auth.currentUser.getIdToken(true);
-                        formData.append('idToken', idToken);
-                    } catch (e) { }
-                }
-                const activeAdminUser = (typeof orvixUser !== 'undefined' && orvixUser) ? orvixUser : (typeof loadOrvixUser === 'function' ? loadOrvixUser() : null);
-                if (activeAdminUser && activeAdminUser.email) {
-                    formData.append('adminEmail', activeAdminUser.email);
-                    formData.append('adminPassword', activeAdminUser.password || '');
-                }
-
-                const resp = await fetch(`${RAILWAY_URL}/upload-file`, { method: 'POST', body: formData });
-                const result = await resp.json();
-
-                if (!result.success) throw new Error(result.error || 'Upload failed');
-
-                const newItem = {
-                    id: Date.now().toString(36),
-                    name: fileName,
-                    ts: Date.now(),
-                    type: 'file',
-                    link: result.link
-                };
-
-                const currentList = getAdminCurrentContent();
-                currentList.push(newItem);
-                saveConfigToBin(CONFIG);
-                logAdminAudit('UPLOAD_FILE', `${adminNavStack.join(' › ')} › ${fileName}`, `Uploaded file "${fileName}"`);
-                renderAdminDataView();
-                nameInput.value = '';
-                fileInput.value = '';
-                progressEl.style.display = 'none';
-                initSearchEngine();
-                showToast('✅ File uploaded successfully', 'success');
-            } catch (err) {
-                progressEl.style.display = 'none';
-                showToast('❌ Upload failed: ' + err.message, 'error');
-            }
-        }
-
-        function deleteAdminDataItem(index) {
-            const allowedSubjects = getAdminSubjects();
-            if (allowedSubjects && (adminNavStack.length === 0 || !allowedSubjects.includes(adminNavStack[0]))) return;
-            showConfirmModal("Confirm Delete", "Are you sure?", async (confirmed) => { if (!confirmed) return; if (adminNavStack.length === 0) { const subKeys = Object.keys(database); delete database[subKeys[index]]; } else if (adminNavStack.length === 1) { const sub = adminNavStack[0]; const docName = database[sub].doctors[index]; database[sub].doctors.splice(index, 1); delete database[sub][docName]; } else { const currentList = getAdminCurrentContent(); currentList.splice(index, 1); } saveConfigToBin(CONFIG); renderAdminDataView(); initSearchEngine(); });
-        }
-        window.forceReload = function () { document.getElementById('menu-dropdown').classList.remove('active'); showConfirmModal("Force Reload", "Do you want to fully reload app?", (confirm) => { if (confirm) { localStorage.removeItem(scopedLocalKey()); const currentUrl = new URL(window.location.href); currentUrl.searchParams.set('t', Date.now()); window.location.href = currentUrl.toString(); } }); };
-        function scopedLocalKey() { return 'uniBot_db_' + (APP_SCOPE ? buildScopeKey(APP_SCOPE) : 'default'); }
-        function saveToLocalStorage(data) { try { localStorage.setItem(scopedLocalKey(), JSON.stringify(data)); } catch (e) { } }
-        function loadFromLocalStorage() { try { const data = localStorage.getItem(scopedLocalKey()); if (data) return JSON.parse(data); } catch (e) { } return null; }
-        let _syncInFlight = false;
-        let _lastCloudRawHash = '';
-        async function fetchConfig() {
-            if (_syncInFlight) return;
-            _syncInFlight = true;
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 3500);
-            try {
-                if (window.Capacitor?.Plugins?.Network) {
-                    const net = await window.Capacitor.Plugins.Network.getStatus();
-                    if (!net.connected) throw new Error('Network disconnected');
-                }
-                const response = await fetch(`${FIREBASE_DB_URL}/.json`, { cache: 'no-store', signal: ctrl.signal });
-                if (!response.ok) throw new Error("Failed to fetch");
-                const rawText = await response.text();
-                updateOnlineStatus(true);
-                if (rawText === _lastCloudRawHash) {
-                    const ls = document.getElementById('loading-screen');
-                    if (ls && ls.style.display !== 'none') { ls.style.opacity = '0'; setTimeout(() => { ls.style.display = 'none'; }, 150); }
-                    return;
-                }
-                _lastCloudRawHash = rawText;
-                const raw = JSON.parse(rawText);
-                let cloudData = raw;
-                while (cloudData && typeof cloudData.data === 'string') {
-                    try { cloudData = JSON.parse(cloudData.data); } catch (e) { break; }
-                }
-                if (cloudData && typeof cloudData === 'object' && cloudData.data && typeof cloudData.data === 'object') {
-                    cloudData = cloudData.data;
-                }
-                CONFIG = { ...defaultConfig, ...(cloudData || {}) };
-                if (!CONFIG.botName || /^University Library/i.test(CONFIG.botName.trim())) {
-                    CONFIG.botName = buildScopeBotName(APP_SCOPE || getDefaultScope());
-                }
-                if (cloudData && cloudData.database) CONFIG.database = cloudData.database;
-                else CONFIG.database = defaultDatabase;
-                const cfgNode = (raw && typeof raw.CONFIG === 'object' && raw.CONFIG) ? raw.CONFIG : {};
                 const mergedAdmins = [
                     ...(Array.isArray(cloudData?.admins) ? cloudData.admins : []),
                     ...(Array.isArray(cfgNode.admins) ? cfgNode.admins : [])
@@ -11927,6 +11898,8 @@ window.enableNotifications = async function () {
             if (nav10) nav10.style.display = isOwner ? 'flex' : 'none';
             const nav11 = document.getElementById('nav-11');
             if (nav11) nav11.style.display = canManageGrades ? 'flex' : 'none';
+            const nav12 = document.getElementById('nav-12');
+            if (nav12) nav12.style.display = canManageScope ? 'flex' : 'none';
 
             if (!canManageScope && typeof window.admLoadTeacherScopes === 'function') {
                 window.admLoadTeacherScopes();
@@ -11955,7 +11928,7 @@ window.enableNotifications = async function () {
         window.closeAdminPanel = function () { document.getElementById('admin-modal').classList.remove('active'); startSync(); fetchConfig(); }
         window.switchAdminTab = function (index) {
             if (index === currentAdminTab && !window._adminTabSwitchTimer) return;
-            const tabs = ['settings', 'notifications', 'broadcast', 'data', 'manifest', 'grades', 'poll', 'quicklinks', 'ops', 'chatmembers', 'admins', 'audit'];
+            const tabs = ['settings', 'notifications', 'broadcast', 'data', 'manifest', 'grades', 'poll', 'quicklinks', 'ops', 'chatmembers', 'admins', 'audit', 'users'];
             if (index < 0 || index > tabs.length - 1) return;
             if (window._adminTabSwitchTimer) { clearTimeout(window._adminTabSwitchTimer); window._adminTabSwitchTimer = null; }
             const direction = index > currentAdminTab ? 'left' : 'right';
@@ -12000,6 +11973,7 @@ window.enableNotifications = async function () {
                 if (index === 9 && typeof window.loadChatMembers === 'function') window.loadChatMembers();
                 if (index === 10 && typeof window.admInitManagement === 'function') window.admInitManagement();
                 if (index === 11 && typeof window.loadAdminAuditLog === 'function') window.loadAdminAuditLog();
+                if (index === 12 && typeof window.loadAdminUsersDirectory === 'function') window.loadAdminUsersDirectory();
             }, duration);
         };
         window.saveAdminSettings = function () {

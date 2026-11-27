@@ -254,15 +254,25 @@ async function verifyOrvixStudentIdentity(email, password, env) {
   try {
     const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
     const safeUser = emailL.split("@")[0].replace(/\./g, "_");
-    const resp = await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json`);
-    if (!resp.ok) return false;
-    const student = await resp.json();
+    let qAuth = "";
+    try {
+      const dbToken = await getRtdbAccessToken(env);
+      if (dbToken) qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
+    } catch {}
+    const resp = await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json${qAuth}`);
+    const student = resp.ok ? await resp.json() : null;
+    if (isOwnerEmail(emailL)) {
+      if (student && typeof student === "object" && student.password && String(student.password) !== pass) {
+        return false;
+      }
+      return true;
+    }
     if (!student || typeof student !== "object") return false;
     if (String(student.email || "").trim().toLowerCase() !== emailL) return false;
     if (student.password && String(student.password) !== pass) return false;
     return true;
   } catch {
-    return false;
+    return isOwnerEmail(emailL);
   }
 }
 
@@ -852,7 +862,12 @@ async function sendFcmTokens(tokens, title, body, userTokensMap, scopeKey, env, 
 
 async function sendFcmAll(title, body, scopeKey, env, extraData = null) {
   try {
-    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json`);
+    let qAuth = "";
+    try {
+      const dbToken = await getRtdbAccessToken(env);
+      if (dbToken) qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
+    } catch {}
+    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json${qAuth}`);
     if (!resp.ok) return { success: 0, failure: 0 };
     const userTokens = await resp.json();
     if (!userTokens) return { success: 0, failure: 0 };
@@ -869,13 +884,20 @@ async function sendFcmAll(title, body, scopeKey, env, extraData = null) {
 
 async function sendFcmNewFiles(title, body, scopeKey, env, extraData = { type: "new_file" }) {
   try {
-    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json`);
+    let qAuth = "";
+    try {
+      const dbToken = await getRtdbAccessToken(env);
+      if (dbToken) qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
+    } catch {}
+    const resp = await fetch(`${scopedDbBase(scopeKey, env)}/userTokens.json${qAuth}`);
     if (!resp.ok) return { success: 0, failure: 0 };
     const userTokens = await resp.json();
     if (!userTokens) return { success: 0, failure: 0 };
     const tokens = [];
     for (const userData of Object.values(userTokens)) {
-      if (userData && typeof userData === "object" && userData.newFilesEnabled !== false && Array.isArray(userData.tokens)) {
+      if (Array.isArray(userData)) {
+        tokens.push(...userData);
+      } else if (userData && typeof userData === "object" && userData.newFilesEnabled !== false && Array.isArray(userData.tokens)) {
         tokens.push(...userData.tokens);
       }
     }
@@ -1192,8 +1214,16 @@ async function handleUploadFile(request, env) {
     }
 
     const uploaded = await uploadToDriveMultipart(accessToken, file, currentFolderId);
+    let notifResult = null;
     if (notify) {
-      await sendFcmNewFiles(`📂 New file — ${subject}`, file.name, scopeKey, env);
+      const locationStr = [subject, doctor, folderPath].filter(Boolean).join(" › ");
+      notifResult = await sendFcmNewFiles(
+        `📂 New file — ${subject || "Study Material"}`,
+        `${file.name}${locationStr ? " (" + locationStr + ")" : ""}`,
+        scopeKey,
+        env,
+        { type: "new_file", subject, doctor, folderPath, fileName: file.name }
+      );
     }
 
     return jsonResponse(request, {
@@ -1202,6 +1232,7 @@ async function handleUploadFile(request, env) {
       fileName: file.name,
       link: uploaded.webViewLink || `https://drive.google.com/file/d/${uploaded.id}/view`,
       scopeKey,
+      notifResult,
     });
   } catch (err) {
     return jsonResponse(request, { error: err.message || String(err) }, 500);
@@ -2043,10 +2074,226 @@ async function sendOtpEmailServerSide(toEmail, code, env) {
   return { ok: false, error: "Email delivery service is not configured on the server" };
 }
 
+function isValidEnglishName(name) {
+  const s = String(name || "").trim();
+  if (!s) return false;
+  if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(s)) return false;
+  return /^[A-Za-z][A-Za-z\s.'-]{1,}$/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= 2;
+}
+
+async function handleAuthRegister(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "").trim();
+  const name = String(body.name || "").trim();
+  if (!isValidEnglishName(name)) {
+    return jsonResponse(request, { ok: false, error: "Please write your name in English (Latin) letters only." }, 400);
+  }
+  if (!isOwnerEmail(email) && !/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
+    return jsonResponse(request, { ok: false, error: "Valid @feng.bu.edu.eg email is required." }, 400);
+  }
+  if (password.length < 6) {
+    return jsonResponse(request, { ok: false, error: "Password must be at least 6 characters." }, 400);
+  }
+
+  const username = String(body.username || email.split("@")[0]).trim();
+  const safeUser = username.replace(/\./g, "_");
+  const scope = body.scope && typeof body.scope === "object" ? body.scope : null;
+  const scopeKey = String(body.scopeKey || (scope ? `${scope.department || "ميكانيكا"}__${scope.year || "second"}__${scope.term || "term2"}` : env.DEFAULT_SCOPE_KEY || "ميكانيكا__second__term2")).trim();
+  const now = Date.now();
+  const userRecord = {
+    name,
+    username,
+    email,
+    phone: String(body.phone || "").trim(),
+    password,
+    gender: String(body.gender || "male").trim(),
+    accountType: body.accountType === "teacher" ? "teacher" : "student",
+    department: String(body.department || "").trim(),
+    program: String(body.program || "").trim(),
+    year: String(body.year || "").trim(),
+    photo: String(body.photo || ""),
+    role: isOwnerEmail(email) ? "admin" : String(body.role || ""),
+    verified: true,
+    scopeKey,
+    scope,
+    registeredAt: now,
+    lastActive: now,
+  };
+
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const dbToken = await getRtdbAccessToken(env);
+  const putResp = await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json?access_token=${encodeURIComponent(dbToken)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(userRecord),
+  });
+  if (!putResp.ok) {
+    const errTxt = await putResp.text();
+    return jsonResponse(request, { ok: false, error: `Failed to save user: ${errTxt}` }, 500);
+  }
+  return jsonResponse(request, { ok: true, user: userRecord });
+}
+
+async function handleAuthLogin(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "").trim();
+  if (!isOwnerEmail(email) && !/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
+    return jsonResponse(request, { ok: false, error: "Please enter a valid @feng.bu.edu.eg email." }, 400);
+  }
+  if (!password) {
+    return jsonResponse(request, { ok: false, error: "Please enter your password." }, 400);
+  }
+  const username = email.split("@")[0];
+  const safeUser = username.replace(/\./g, "_");
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const dbToken = await getRtdbAccessToken(env);
+  const resp = await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json?access_token=${encodeURIComponent(dbToken)}`);
+  let student = resp.ok ? await resp.json() : null;
+
+  if (isOwnerEmail(email)) {
+    if (student && typeof student === "object") {
+      if (student.password && String(student.password) !== password) {
+        return jsonResponse(request, { ok: false, error: "Invalid email or password." }, 401);
+      }
+      if (!student.password) {
+        student.password = password;
+      }
+      student.lastActive = Date.now();
+      await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json?access_token=${encodeURIComponent(dbToken)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: student.password, lastActive: student.lastActive }),
+      });
+    } else {
+      student = {
+        name: username,
+        username,
+        email,
+        phone: "",
+        password,
+        gender: "male",
+        accountType: "student",
+        department: "",
+        program: "",
+        year: "",
+        photo: "",
+        role: "admin",
+        verified: true,
+        scopeKey: env.DEFAULT_SCOPE_KEY || "ميكانيكا__second__term2",
+        registeredAt: Date.now(),
+        lastActive: Date.now(),
+      };
+      await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json?access_token=${encodeURIComponent(dbToken)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(student),
+      });
+    }
+    return jsonResponse(request, { ok: true, user: student });
+  }
+
+  if (!student || typeof student !== "object" || String(student.password || "") !== password) {
+    return jsonResponse(request, { ok: false, error: "Invalid email or password." }, 401);
+  }
+  const lastActive = Date.now();
+  student.lastActive = lastActive;
+  await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json?access_token=${encodeURIComponent(dbToken)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ lastActive }),
+  }).catch(() => {});
+  return jsonResponse(request, { ok: true, user: student });
+}
+
+async function handleAuthUpdateProfile(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "").trim();
+  const ok = await verifyOrvixStudentIdentity(email, password, env);
+  if (!ok) {
+    return jsonResponse(request, { ok: false, error: "Authentication failed." }, 403);
+  }
+  const updates = body.updates && typeof body.updates === "object" ? { ...body.updates } : {};
+  if (updates.name !== undefined && !isValidEnglishName(updates.name)) {
+    return jsonResponse(request, { ok: false, error: "Please write your name in English (Latin) letters only." }, 400);
+  }
+  delete updates.role;
+  delete updates.verified;
+  updates.lastActive = Date.now();
+
+  const username = email.split("@")[0];
+  const safeUser = username.replace(/\./g, "_");
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const dbToken = await getRtdbAccessToken(env);
+  const patchResp = await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json?access_token=${encodeURIComponent(dbToken)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(updates),
+  });
+  if (!patchResp.ok) {
+    return jsonResponse(request, { ok: false, error: "Failed to update profile." }, 500);
+  }
+  const getResp = await fetch(`${base}/orvix_students/${encodeURIComponent(safeUser)}.json?access_token=${encodeURIComponent(dbToken)}`);
+  const updated = getResp.ok ? await getResp.json() : updates;
+  return jsonResponse(request, { ok: true, user: updated });
+}
+
+async function handleAdminUsers(request, env) {
+  const body = await request.json().catch(() => ({}));
+  const scopeKey = normalizeScopeKey(body.scopeKey, env);
+  const perm = await getCallerPermission(request, body, scopeKey, env);
+  if (!perm.allowed || (perm.tier !== "owner" && perm.tier !== "scope")) {
+    return jsonResponse(request, { ok: false, error: "Owner or scope admin permission required" }, 403);
+  }
+  const base = (env.FIREBASE_DB_URL || "https://libirary-b2424-default-rtdb.firebaseio.com").replace(/\/+$/, "");
+  const dbToken = await getRtdbAccessToken(env);
+  const qAuth = `?access_token=${encodeURIComponent(dbToken)}`;
+
+  const [stuResp, scopesResp] = await Promise.all([
+    fetch(`${base}/orvix_students.json${qAuth}`),
+    fetch(`${base}/scopes.json?shallow=true&access_token=${encodeURIComponent(dbToken)}`),
+  ]);
+  const studentsRaw = stuResp.ok ? ((await stuResp.json()) || {}) : {};
+  const scopesShallow = scopesResp.ok ? ((await scopesResp.json()) || {}) : {};
+  const allScopeKeys = new Set(Object.keys(scopesShallow));
+
+  const grouped = {};
+  for (const sk of allScopeKeys) {
+    grouped[sk] = [];
+  }
+
+  for (const [id, rawUser] of Object.entries(studentsRaw)) {
+    if (!rawUser || typeof rawUser !== "object") continue;
+    const safeUser = { ...rawUser, id };
+    delete safeUser.password;
+    let sk = String(safeUser.scopeKey || "").trim();
+    if (!sk && safeUser.scope && typeof safeUser.scope === "object") {
+      sk = `${safeUser.scope.department || "ميكانيكا"}__${safeUser.scope.year || "second"}__${safeUser.scope.term || "term2"}`;
+    }
+    if (!sk) sk = "unassigned";
+    if (!grouped[sk]) grouped[sk] = [];
+    grouped[sk].push(safeUser);
+  }
+
+  const scopesOut = [];
+  for (const [sk, users] of Object.entries(grouped)) {
+    const displayName = sk === "unassigned" ? "Unassigned" : await formatScopeDriveName(sk, env);
+    scopesOut.push({
+      scopeKey: sk,
+      displayName,
+      count: users.length,
+      users,
+    });
+  }
+  return jsonResponse(request, { ok: true, totalCount: Object.keys(studentsRaw).length, scopes: scopesOut });
+}
+
 async function handleSendOtp(request, env) {
   const data = await request.json().catch(() => ({}));
   const email = String(data.email || "").trim().toLowerCase();
-  if (!/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
+  if (!isOwnerEmail(email) && !/^[^@\s]+@feng\.bu\.edu\.eg$/i.test(email)) {
     return jsonResponse(request, { ok: false, error: "Valid @feng.bu.edu.eg email is required" }, 400);
   }
   const db = env.CHAT_DB;
@@ -2204,6 +2451,18 @@ export default {
       }
       if (path === "/verify-otp" && request.method === "POST") {
         return await handleVerifyOtp(request, env);
+      }
+      if (path === "/auth/register" && request.method === "POST") {
+        return await handleAuthRegister(request, env);
+      }
+      if (path === "/auth/login" && request.method === "POST") {
+        return await handleAuthLogin(request, env);
+      }
+      if (path === "/auth/update-profile" && request.method === "POST") {
+        return await handleAuthUpdateProfile(request, env);
+      }
+      if (path === "/admin/users" && request.method === "POST") {
+        return await handleAdminUsers(request, env);
       }
       if (path === "/debug/tokens" && request.method === "GET") {
         return await handleDebugTokens(request, env);
