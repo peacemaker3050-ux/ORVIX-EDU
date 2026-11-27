@@ -97,5 +97,29 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void openExternalUrl(String url) {
+            runOnUiThread(() -> {
+                try {
+                    if (url == null || url.trim().isEmpty()) return;
+                    String cleanUrl = url.trim();
+                    if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+                        cleanUrl = "https://" + cleanUrl;
+                    }
+                    Uri uri = Uri.parse(cleanUrl);
+                    Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                    intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(intent);
+                    } catch (Exception noDirect) {
+                        startActivity(Intent.createChooser(intent, "فتح الرابط بواسطة..."));
+                    }
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "تعذر فتح الرابط: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
     }
 }

@@ -6499,6 +6499,43 @@
             border: 1px solid #cbd5e1;
             padding: 6px 8px;
         }
+        .orvix-text-page {
+            flex: 1;
+            overflow: auto;
+            padding: 18px 16px;
+            margin: 0;
+            background: var(--bg-dark, #0b1120);
+            color: var(--text-primary, #f8fafc);
+            font-size: 14px;
+            line-height: 1.75;
+            white-space: pre-wrap;
+            font-family: inherit;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+        body.light-mode .orvix-text-page {
+            background: #f8fafc;
+            color: #0f172a;
+        }
+        .orvix-content-link {
+            color: #60a5fa;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            text-decoration-thickness: 1.5px;
+            font-weight: 600;
+            word-break: break-all;
+            overflow-wrap: anywhere;
+            direction: ltr;
+            unicode-bidi: embed;
+            cursor: pointer;
+        }
+        .orvix-content-link:active {
+            opacity: 0.72;
+        }
+        body.light-mode .orvix-content-link,
+        .orvix-docx-page .orvix-content-link {
+            color: #1d4ed8;
+        }
         .orvix-pptx-slide {
             width: 100%;
             max-width: 760px;
@@ -9736,6 +9773,91 @@
             return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         }
 
+        window.openOrvixExternalUrl = function(url) {
+            const raw = String(url || '').trim();
+            if (!raw) return false;
+            const normalized = /^https?:\/\//i.test(raw) ? raw : ('https://' + raw);
+            if (window.AndroidHost && typeof window.AndroidHost.openExternalUrl === 'function') {
+                window.AndroidHost.openExternalUrl(normalized);
+                return false;
+            }
+            window.open(normalized, '_blank', 'noopener,noreferrer');
+            return false;
+        };
+
+        const ORVIX_URL_RE = /((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi;
+
+        function splitTrailingUrlPunct(rawUrl) {
+            let clean = rawUrl;
+            let trail = '';
+            while (clean.length > 0 && /[.,;:!?)\]}'"،؛]$/.test(clean)) {
+                const last = clean[clean.length - 1];
+                if (last === ')' && (clean.match(/\(/g) || []).length >= (clean.match(/\)/g) || []).length) break;
+                trail = last + trail;
+                clean = clean.slice(0, -1);
+            }
+            return { clean, trail };
+        }
+
+        function linkifyPlainTextToHtml(text) {
+            const src = String(text || '');
+            let out = '';
+            let lastIdx = 0;
+            ORVIX_URL_RE.lastIndex = 0;
+            let m;
+            while ((m = ORVIX_URL_RE.exec(src)) !== null) {
+                if (m.index > lastIdx) out += escapeHtmlText(src.slice(lastIdx, m.index));
+                const { clean, trail } = splitTrailingUrlPunct(m[1]);
+                if (clean) {
+                    const href = /^https?:\/\//i.test(clean) ? clean : ('https://' + clean);
+                    const safeHref = escapeHtmlText(href);
+                    out += `<a class="orvix-content-link" href="${safeHref}" data-ext-url="${safeHref}" onclick="return window.openOrvixExternalUrl(this.getAttribute('data-ext-url'))">${escapeHtmlText(clean)}</a>${escapeHtmlText(trail)}`;
+                } else {
+                    out += escapeHtmlText(m[0]);
+                }
+                lastIdx = m.index + m[0].length;
+            }
+            if (lastIdx < src.length) out += escapeHtmlText(src.slice(lastIdx));
+            return out;
+        }
+
+        function linkifyContainerElement(rootEl) {
+            if (!rootEl) return;
+            rootEl.querySelectorAll('a[href]').forEach((a) => {
+                const href = a.getAttribute('href') || '';
+                if (!href || href.startsWith('#')) return;
+                a.classList.add('orvix-content-link');
+                a.setAttribute('data-ext-url', href);
+                a.setAttribute('onclick', "return window.openOrvixExternalUrl(this.getAttribute('data-ext-url'))");
+            });
+            const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+            const textNodes = [];
+            let node;
+            while ((node = walker.nextNode()) !== null) {
+                const parentTag = node.parentElement ? node.parentElement.tagName : '';
+                if (parentTag === 'A' || parentTag === 'SCRIPT' || parentTag === 'STYLE') continue;
+                ORVIX_URL_RE.lastIndex = 0;
+                if (ORVIX_URL_RE.test(node.nodeValue || '')) textNodes.push(node);
+            }
+            textNodes.forEach((tn) => {
+                const span = document.createElement('span');
+                span.innerHTML = linkifyPlainTextToHtml(tn.nodeValue || '');
+                tn.replaceWith(...span.childNodes);
+            });
+        }
+
+        document.addEventListener('click', function(ev) {
+            const viewerBody = document.getElementById('orvix-viewer-body');
+            if (!viewerBody || !viewerBody.contains(ev.target)) return;
+            const a = ev.target.closest('a[href]');
+            if (!a) return;
+            const targetUrl = a.getAttribute('data-ext-url') || a.getAttribute('href') || '';
+            if (!targetUrl || targetUrl.startsWith('#')) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            window.openOrvixExternalUrl(targetUrl);
+        }, true);
+
         function getDoctorFolderContent(subject, doctor, folderStack) {
             if (!subject || !doctor || !database[subject] || !database[subject][doctor]) return [];
             let list = database[subject][doctor].root || [];
@@ -10704,7 +10826,7 @@
             } else {
                 const dec = new TextDecoder('utf-8', { fatal: false });
                 const raw = dec.decode(bytes).replace(/[^\x20-\x7E\u0600-\u06FF\n\r\t]/g, ' ');
-                html = `<pre style="white-space:pre-wrap;font-family:inherit;">${escapeHtmlText(raw.trim() || 'ملف Word قديم (.doc) — يرجى تحويله إلى .docx للعرض الكامل.')}</pre>`;
+                html = `<pre style="white-space:pre-wrap;font-family:inherit;">${linkifyPlainTextToHtml(raw.trim() || 'ملف Word قديم (.doc) — يرجى تحويله إلى .docx للعرض الكامل.')}</pre>`;
             }
             setViewerActions(
                 `<span style="font-size:11px;color:#4ade80;font-weight:700;">🟢</span>` +
@@ -10714,7 +10836,8 @@
                     if (delBtn) delBtn.onclick = async () => { await window.OrvixOfflineManager.deleteFile(fileName); window.orvixCloseViewer(); };
                 }
             );
-            bodyEl.innerHTML = `<div style="flex:1;overflow:auto;padding:12px;background:#0b1120;"><div class="orvix-docx-page">${html}</div></div>`;
+            bodyEl.innerHTML = `<div style="flex:1;overflow:auto;padding:12px;background:var(--bg-dark,#0b1120);"><div class="orvix-docx-page">${html}</div></div>`;
+            linkifyContainerElement(bodyEl.querySelector('.orvix-docx-page'));
         }
 
         function renderUnsupportedFileInApp(bodyEl, fileName, url, type, sizeBytes) {
@@ -10771,7 +10894,7 @@
                 slidesHtml.push(`
                     <div class="orvix-pptx-slide">
                         <div class="orvix-pptx-slide-num">Slide ${i + 1} / ${slideKeys.length}</div>
-                        ${lines.length ? lines.map(l => `<div class="orvix-pptx-line">${escapeHtmlText(l)}</div>`).join('') : '<div class="orvix-pptx-line" style="opacity:0.5;">(شريحة مرئية / بدون نص)</div>'}
+                        ${lines.length ? lines.map(l => `<div class="orvix-pptx-line">${linkifyPlainTextToHtml(l)}</div>`).join('') : '<div class="orvix-pptx-line" style="opacity:0.5;">(شريحة مرئية / بدون نص)</div>'}
                     </div>
                 `);
             }
@@ -10941,7 +11064,7 @@
                         setViewerActions('<button class="orvix-viewer-btn danger" id="viewer-del-btn">🗑️</button>', () => {
                             document.getElementById('viewer-del-btn').onclick = async () => { await window.OrvixOfflineManager.deleteFile(fileName); window.orvixCloseViewer(); };
                         });
-                        bodyEl.innerHTML = `<pre style="flex:1;overflow:auto;padding:16px;margin:0;color:#e2e8f0;font-size:13px;white-space:pre-wrap;background:#0b1120;">${escapeHtmlText(txt)}</pre>`;
+                        bodyEl.innerHTML = `<pre class="orvix-text-page">${linkifyPlainTextToHtml(txt)}</pre>`;
                     } else {
                         renderUnsupportedFileInApp(bodyEl, fileName, url, type, bytes.length);
                     }
