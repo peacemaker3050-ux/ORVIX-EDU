@@ -7680,6 +7680,7 @@
                             style="border-radius:12px;background:#fff;padding:6px;border:1px solid rgba(34,197,94,0.35);">
                     </div>
                     <a href="https://wa.me/15551837071" target="_blank" rel="noopener noreferrer"
+                        onclick="return window.openOrvixExternalUrl(this.href)"
                         class="btn-save"
                         style="display:inline-block;text-decoration:none;background:linear-gradient(135deg,#22c55e,#15803d);margin-top:6px;">
                         💬 فتح بوت واتساب الإدارة
@@ -11691,8 +11692,6 @@ window.enableNotifications = async function () {
                 ['Email', u.email || '—'],
                 ['Phone', u.phone || '—'],
                 ['Account Type', u.accountType || 'student'],
-                ['Gender', u.gender || '—'],
-                ['Department', u.department || '—'],
                 ['Program', u.program || '—'],
                 ['Academic Year', u.year || '—'],
                 ['Scope Key', u.scopeKey || '—'],
@@ -12626,7 +12625,7 @@ window.enableNotifications = async function () {
             document.getElementById('nav-3').style.display = canManageGrades ? 'flex' : 'none';
             document.getElementById('nav-4').style.display = isOwner ? 'flex' : 'none';
             document.getElementById('nav-5').style.display = canManageGrades ? 'flex' : 'none';
-            document.getElementById('nav-8').style.display = isOwner ? 'flex' : 'none';
+            document.getElementById('nav-8').style.display = canManageGrades ? 'flex' : 'none';
             const nav10 = document.getElementById('nav-10');
             if (nav10) nav10.style.display = isOwner ? 'flex' : 'none';
             const nav11 = document.getElementById('nav-11');
