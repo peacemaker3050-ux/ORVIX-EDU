@@ -4287,10 +4287,12 @@ async function processWhatsAppPayload(body, env, trace = null) {
 
           // Deliver pending binding notification if 24h window was previously closed
           if (bindings.some((b) => b.notified === 0)) {
-            await db.prepare("UPDATE wa_bindings_v2 SET notified=1 WHERE wa_id=?").bind(waId).run().catch(() => { });
             const rolesMsg = `تم تعيينك أدمن! دلوقتي إنت أدمن على:\n${waFormatRolesList(bindings)}`;
-            if (trace) trace.push({ waId, status: "pending_binding_notified", roles: waFormatRolesList(bindings) });
-            await waSendReply(waId, rolesMsg, env);
+            const sentOk = await waSendReply(waId, rolesMsg, env);
+            if (sentOk) {
+              await db.prepare("UPDATE wa_bindings_v2 SET notified=1 WHERE wa_id=?").bind(waId).run().catch(() => { });
+            }
+            if (trace) trace.push({ waId, status: sentOk ? "pending_binding_notified" : "pending_binding_send_failed", roles: waFormatRolesList(bindings) });
           }
 
           const allScopes = await getAllScopeKeys(env);
